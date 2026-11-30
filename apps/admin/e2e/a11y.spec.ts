@@ -19,6 +19,7 @@ const SCREENS: { name: string; path: string; heading: RegExp | string }[] = [
   { name: 'plugins', path: '/admin/plugins', heading: 'Plugins' },
   { name: 'redirects', path: '/admin/redirects', heading: 'Redirects' },
   { name: 'messages', path: '/admin/messages', heading: 'Messages' },
+  { name: 'privacy', path: '/admin/privacy', heading: 'Privacy' },
   { name: 'import', path: '/admin/import', heading: 'Import' },
   { name: 'backup', path: '/admin/backup', heading: 'Backup' },
   { name: 'new post', path: '/admin/posts/new', heading: 'Add new post' },

@@ -247,6 +247,12 @@ export {
   type NewContactSubmissionRow,
   type ContactSubmissionsTableStore,
 } from './contact-store.js';
+export {
+  createPrivacyAuditStore,
+  type PrivacyAuditRow,
+  type NewPrivacyAuditRow,
+  type PrivacyAuditTableStore,
+} from './privacy-audit-store.js';
 export { createContentMetaStore, type ContentMetaTableStore } from './content-meta-store.js';
 export {
   createSlugRedirectsStore,

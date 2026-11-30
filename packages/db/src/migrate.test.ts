@@ -25,6 +25,7 @@ const EXPECTED_TABLES = [
   'media',
   'options',
   'plugins',
+  'privacy_audit_log',
   'revisions',
   'sessions',
   'slug_redirects',
