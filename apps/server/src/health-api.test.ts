@@ -138,7 +138,11 @@ describe('GET /api/v1/health/details', () => {
   it('adds checks from the health:checks filter', async () => {
     np.hooks.addFilter('health:checks', (checks) => [
       ...checks,
-      { id: 'my-plugin:cache', label: 'My cache', run: () => ({ status: 'warning', message: 'cold' }) },
+      {
+        id: 'my-plugin:cache',
+        label: 'My cache',
+        run: () => ({ status: 'warning', message: 'cold' }),
+      },
     ]);
     const report = await details();
     expect(report.checks.find((c) => c.id === 'my-plugin:cache')!.status).toBe('warning');

@@ -29,7 +29,12 @@ describe('database check', () => {
   });
   it('fails when the database does not answer', async () => {
     const c = await run(
-      baseDeps({ database: { ping: async () => false, migrations: async () => ({ total: 1, applied: 1, current: true }) } }),
+      baseDeps({
+        database: {
+          ping: async () => false,
+          migrations: async () => ({ total: 1, applied: 1, current: true }),
+        },
+      }),
       'database',
     );
     expect(c.status).toBe('failing');
@@ -37,7 +42,12 @@ describe('database check', () => {
   });
   it('fails when migrations are pending', async () => {
     const c = await run(
-      baseDeps({ database: { ping: async () => true, migrations: async () => ({ total: 5, applied: 3, current: false }) } }),
+      baseDeps({
+        database: {
+          ping: async () => true,
+          migrations: async () => ({ total: 5, applied: 3, current: false }),
+        },
+      }),
       'database',
     );
     expect(c.status).toBe('failing');
@@ -58,12 +68,20 @@ describe('job queue check', () => {
     expect((await run(baseDeps({ jobs: jobs([later], []) }), 'jobs')).status).toBe('ok');
   });
   it('warns about a job waiting more than 10 minutes and about failures in the last day', async () => {
-    expect((await run(baseDeps({ jobs: jobs([minutesAgo(30)], []) }), 'jobs')).status).toBe('warning');
-    expect((await run(baseDeps({ jobs: jobs([], [minutesAgo(60)]) }), 'jobs')).status).toBe('warning');
-    expect((await run(baseDeps({ jobs: jobs([], [minutesAgo(60 * 30)]) }), 'jobs')).status).toBe('ok');
+    expect((await run(baseDeps({ jobs: jobs([minutesAgo(30)], []) }), 'jobs')).status).toBe(
+      'warning',
+    );
+    expect((await run(baseDeps({ jobs: jobs([], [minutesAgo(60)]) }), 'jobs')).status).toBe(
+      'warning',
+    );
+    expect((await run(baseDeps({ jobs: jobs([], [minutesAgo(60 * 30)]) }), 'jobs')).status).toBe(
+      'ok',
+    );
   });
   it('fails when a job has waited over an hour', async () => {
-    expect((await run(baseDeps({ jobs: jobs([minutesAgo(120)], []) }), 'jobs')).status).toBe('failing');
+    expect((await run(baseDeps({ jobs: jobs([minutesAgo(120)], []) }), 'jobs')).status).toBe(
+      'failing',
+    );
   });
 });
 
@@ -73,13 +91,21 @@ describe('mail check', () => {
     expect(c.status).toBe('warning');
   });
   it('is ok when configured, with or without a send', async () => {
-    expect((await run(baseDeps({ mail: { configured: true, last: () => undefined } }), 'mail')).status).toBe('ok');
-    const c = await run(baseDeps({ mail: { configured: true, last: () => ({ at: NOW, ok: true }) } }), 'mail');
+    expect(
+      (await run(baseDeps({ mail: { configured: true, last: () => undefined } }), 'mail')).status,
+    ).toBe('ok');
+    const c = await run(
+      baseDeps({ mail: { configured: true, last: () => ({ at: NOW, ok: true }) } }),
+      'mail',
+    );
     expect(c.status).toBe('ok');
     expect(c.message).toContain('2026-01-10');
   });
   it('fails when the last send failed', async () => {
-    const c = await run(baseDeps({ mail: { configured: true, last: () => ({ at: NOW, ok: false }) } }), 'mail');
+    const c = await run(
+      baseDeps({ mail: { configured: true, last: () => ({ at: NOW, ok: false }) } }),
+      'mail',
+    );
     expect(c.status).toBe('failing');
   });
   it('records the result of the wrapped adapter', async () => {
@@ -95,19 +121,30 @@ describe('mail check', () => {
       },
       () => NOW,
     );
-    await expect(bad.adapter.send({ to: 'a@example.com', subject: 's', text: 't' })).rejects.toThrow('smtp down');
+    await expect(
+      bad.adapter.send({ to: 'a@example.com', subject: 's', text: 't' }),
+    ).rejects.toThrow('smtp down');
     expect(bad.last()).toEqual({ at: NOW, ok: false });
   });
 });
 
 describe('media storage check', () => {
   it('is ok when the probe works, local and S3', async () => {
-    expect((await run(baseDeps({ media: { kind: 'local', probe: async () => {} } }), 'media')).status).toBe('ok');
-    expect((await run(baseDeps({ media: { kind: 's3', probe: async () => {} } }), 'media')).status).toBe('ok');
+    expect(
+      (await run(baseDeps({ media: { kind: 'local', probe: async () => {} } }), 'media')).status,
+    ).toBe('ok');
+    expect(
+      (await run(baseDeps({ media: { kind: 's3', probe: async () => {} } }), 'media')).status,
+    ).toBe('ok');
   });
   it('fails with a hint per kind, without the underlying error text', async () => {
     const local = await run(
-      baseDeps({ media: { kind: 'local', probe: async () => Promise.reject(new Error('EACCES /secret/path')) } }),
+      baseDeps({
+        media: {
+          kind: 'local',
+          probe: async () => Promise.reject(new Error('EACCES /secret/path')),
+        },
+      }),
       'media',
     );
     expect(local.status).toBe('failing');
@@ -124,7 +161,9 @@ describe('media storage check', () => {
 
 describe('disk check', () => {
   const GIB = 1024 ** 3;
-  const disk = (freeBytes: number, totalBytes = 100 * GIB) => ({ free: async () => ({ freeBytes, totalBytes }) });
+  const disk = (freeBytes: number, totalBytes = 100 * GIB) => ({
+    free: async () => ({ freeBytes, totalBytes }),
+  });
   it('is ok with plenty of space, warns when low, fails when almost full', async () => {
     expect((await run(baseDeps({ disk: disk(50 * GIB) }), 'disk')).status).toBe('ok');
     expect((await run(baseDeps({ disk: disk(500 * 1024 ** 2) }), 'disk')).status).toBe('warning');
@@ -134,7 +173,9 @@ describe('disk check', () => {
 
 describe('plugins check', () => {
   it('is ok when none failed and warns naming the ones that did', async () => {
-    expect((await run(baseDeps({ plugins: () => [{ name: 'a', status: 'active' }] }), 'plugins')).status).toBe('ok');
+    expect(
+      (await run(baseDeps({ plugins: () => [{ name: 'a', status: 'active' }] }), 'plugins')).status,
+    ).toBe('ok');
     const c = await run(
       baseDeps({ plugins: () => [{ name: 'broken', status: 'failed', error: 'setup threw' }] }),
       'plugins',
@@ -147,10 +188,14 @@ describe('plugins check', () => {
 describe('site address check', () => {
   it('handles unset, http, https and invalid values', async () => {
     expect((await run(baseDeps(), 'site-url')).status).toBe('warning');
-    expect((await run(baseDeps({ siteUrl: 'http://example.com' }), 'site-url')).status).toBe('warning');
+    expect((await run(baseDeps({ siteUrl: 'http://example.com' }), 'site-url')).status).toBe(
+      'warning',
+    );
     expect((await run(baseDeps({ siteUrl: 'https://example.com' }), 'site-url')).status).toBe('ok');
     expect((await run(baseDeps({ siteUrl: 'not a url' }), 'site-url')).status).toBe('failing');
-    expect((await run(baseDeps({ siteUrl: 'ftp://example.com' }), 'site-url')).status).toBe('failing');
+    expect((await run(baseDeps({ siteUrl: 'ftp://example.com' }), 'site-url')).status).toBe(
+      'failing',
+    );
   });
   it('does not print credentials that are part of the address', async () => {
     const c = await run(baseDeps({ siteUrl: 'https://user:pw12345@example.com' }), 'site-url');
@@ -171,7 +216,9 @@ describe('secret check', () => {
 describe('page cache and Node checks', () => {
   it('names the page cache adapter', async () => {
     expect((await run(baseDeps({ pageCache: 'disk' }), 'page-cache')).message).toContain('on disk');
-    expect((await run(baseDeps({ pageCache: 'memory' }), 'page-cache')).message).toContain('in memory');
+    expect((await run(baseDeps({ pageCache: 'memory' }), 'page-cache')).message).toContain(
+      'in memory',
+    );
     expect((await run(baseDeps({ pageCache: 'off' }), 'page-cache')).message).toContain('off');
   });
   it('checks the Node version', async () => {

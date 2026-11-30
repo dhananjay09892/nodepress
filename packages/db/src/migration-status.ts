@@ -20,9 +20,9 @@ export function countShippedMigrations(folder: string): number {
 
 /** Reads the first number out of the first row of a query result of either driver. */
 export function firstCount(result: unknown): number {
-  const rows = (Array.isArray(result) ? result : (result as { rows?: unknown } | undefined)?.rows) as
-    | unknown[]
-    | undefined;
+  const rows = (
+    Array.isArray(result) ? result : (result as { rows?: unknown } | undefined)?.rows
+  ) as unknown[] | undefined;
   const row = rows?.[0] as Record<string, unknown> | unknown[] | undefined;
   if (!row) return 0;
   const value = Array.isArray(row) ? row[0] : (row['n'] ?? (row as Record<number, unknown>)[0]);

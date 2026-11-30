@@ -57,7 +57,8 @@ const URL_ANY = /\b(?:postgres(?:ql)?|libsql|mysql|redis|amqp|smtps?|mongodb(?:\
 export function redactHealthText(text: string, secrets: readonly string[] = []): string {
   let out = String(text).replace(URL_WITH_CREDENTIALS, '[redacted]').replace(URL_ANY, '[redacted]');
   for (const secret of secrets) {
-    if (typeof secret === 'string' && secret.length >= 4) out = out.split(secret).join('[redacted]');
+    if (typeof secret === 'string' && secret.length >= 4)
+      out = out.split(secret).join('[redacted]');
   }
   return out.length > MAX_HEALTH_TEXT_LENGTH ? `${out.slice(0, MAX_HEALTH_TEXT_LENGTH - 1)}…` : out;
 }

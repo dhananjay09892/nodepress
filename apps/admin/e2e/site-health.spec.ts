@@ -5,7 +5,10 @@ test('the Site health screen lists the checks with a status word and hides secre
   page,
 }) => {
   await signIn(page);
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Site health' }).click();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Site health' })
+    .click();
   await expect(page.getByRole('heading', { name: 'Site health', level: 1 })).toBeVisible();
 
   const checks = page.getByRole('list', { name: 'Checks' });

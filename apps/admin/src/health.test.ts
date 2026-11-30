@@ -8,9 +8,9 @@ describe('summarizeHealth', () => {
     expect(summarizeHealth([{ status: 'ok' }, { status: 'ok' }])).toBe('All 2 checks are OK.');
   });
   it('counts failures and warnings', () => {
-    expect(
-      summarizeHealth([{ status: 'ok' }, { status: 'warning' }, { status: 'failing' }]),
-    ).toBe('1 failing, 1 warning, 1 OK.');
+    expect(summarizeHealth([{ status: 'ok' }, { status: 'warning' }, { status: 'failing' }])).toBe(
+      '1 failing, 1 warning, 1 OK.',
+    );
   });
 });
 

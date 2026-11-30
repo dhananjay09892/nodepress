@@ -196,10 +196,16 @@ export function buildHealthChecks(deps: HealthChecksDeps): HealthCheckDefinition
         const free = `${(freeBytes / GIB).toFixed(1)} GiB free`;
         const share = totalBytes > 0 ? freeBytes / totalBytes : 1;
         if (freeBytes < 100 * MIB) {
-          return fail(`Only ${free} for uploads.`, 'Free up space or move MEDIA_DIR to a bigger disk.');
+          return fail(
+            `Only ${free} for uploads.`,
+            'Free up space or move MEDIA_DIR to a bigger disk.',
+          );
         }
         if (freeBytes < GIB || share < 0.05) {
-          return warn(`${free} for uploads.`, 'Free up space soon or move MEDIA_DIR to a bigger disk.');
+          return warn(
+            `${free} for uploads.`,
+            'Free up space soon or move MEDIA_DIR to a bigger disk.',
+          );
         }
         return ok(`${free} for uploads.`);
       },
@@ -237,7 +243,10 @@ export function buildHealthChecks(deps: HealthChecksDeps): HealthCheckDefinition
       try {
         url = new URL(deps.siteUrl);
       } catch {
-        return fail('SITE_URL is not a valid address.', 'Use a full address like https://example.com.');
+        return fail(
+          'SITE_URL is not a valid address.',
+          'Use a full address like https://example.com.',
+        );
       }
       if (url.protocol === 'https:') return ok(`The site address uses HTTPS (${url.host}).`);
       if (url.protocol === 'http:') {
@@ -246,7 +255,10 @@ export function buildHealthChecks(deps: HealthChecksDeps): HealthCheckDefinition
           'Serve the site over HTTPS and set SITE_URL to the https:// address.',
         );
       }
-      return fail('SITE_URL must start with http:// or https://.', 'Use a full address like https://example.com.');
+      return fail(
+        'SITE_URL must start with http:// or https://.',
+        'Use a full address like https://example.com.',
+      );
     },
   });
 
@@ -289,7 +301,8 @@ export function buildHealthChecks(deps: HealthChecksDeps): HealthCheckDefinition
     run() {
       const version = deps.nodeVersion ?? process.versions.node;
       const major = Number(version.split('.')[0]);
-      if (!Number.isFinite(major)) return warn('The Node.js version is unknown.', 'Use Node.js 22 or newer.');
+      if (!Number.isFinite(major))
+        return warn('The Node.js version is unknown.', 'Use Node.js 22 or newer.');
       if (major >= 22) return ok(`Node.js ${version}.`);
       return fail(`Node.js ${version} is too old.`, 'Upgrade to Node.js 22 or newer.');
     },

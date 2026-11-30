@@ -6,18 +6,18 @@ The admin **Site health** screen (`manage_options`; the sidebar entry is hidden 
 
 ## Built-in checks
 
-| id           | what it looks at                                                                                              |
-| ------------ | ------------------------------------------------------------------------------------------------------------- |
-| `database`   | answers a query; all migrations shipped with this version are applied (failing otherwise)                      |
+| id           | what it looks at                                                                                                |
+| ------------ | --------------------------------------------------------------------------------------------------------------- |
+| `database`   | answers a query; all migrations shipped with this version are applied (failing otherwise)                       |
 | `jobs`       | oldest due job waiting (warning over 10 minutes, failing over 1 hour) and failed jobs of the last day (warning) |
-| `mail`       | `MAIL_URL` and `MAIL_FROM` set (warning when mail is only logged); failing when the last send failed          |
-| `media`      | local: a test file is written and removed in `MEDIA_DIR`; S3: a harmless read of a key that does not exist     |
-| `disk`       | free space of `MEDIA_DIR` (local storage only): warning under 1 GiB or 5 %, failing under 100 MiB             |
-| `plugins`    | plugins that failed to activate (warning, the site keeps running)                                             |
-| `site-url`   | `SITE_URL` set, valid and HTTPS (warning for http or unset)                                                   |
-| `secret`     | length of `CONTACT_SECRET` (warning when unset or under 32 characters); only the length is shown              |
-| `page-cache` | which adapter is in use (off, memory or disk)                                                                 |
-| `node`       | Node.js 22 or newer                                                                                           |
+| `mail`       | `MAIL_URL` and `MAIL_FROM` set (warning when mail is only logged); failing when the last send failed            |
+| `media`      | local: a test file is written and removed in `MEDIA_DIR`; S3: a harmless read of a key that does not exist      |
+| `disk`       | free space of `MEDIA_DIR` (local storage only): warning under 1 GiB or 5 %, failing under 100 MiB               |
+| `plugins`    | plugins that failed to activate (warning, the site keeps running)                                               |
+| `site-url`   | `SITE_URL` set, valid and HTTPS (warning for http or unset)                                                     |
+| `secret`     | length of `CONTACT_SECRET` (warning when unset or under 32 characters); only the length is shown                |
+| `page-cache` | which adapter is in use (off, memory or disk)                                                                   |
+| `node`       | Node.js 22 or newer                                                                                             |
 
 ## Extending it
 
