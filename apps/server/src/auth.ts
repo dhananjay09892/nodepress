@@ -324,7 +324,9 @@ export function createAuth(options: AuthOptions): Auth {
     // `request` never rejects (it logs its own failures).
     void reset.service.request(email);
     return c.json(
-      { message: 'If that address belongs to an account, an email with a reset link is on its way.' },
+      {
+        message: 'If that address belongs to an account, an email with a reset link is on its way.',
+      },
       202,
     );
   });

@@ -16,13 +16,25 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('password reset client', () => {
   it('reads availability and treats any failure as unavailable', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ passwordReset: true })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ passwordReset: true })),
+    );
     expect(await fetchResetAvailable()).toBe(true);
-    vi.stubGlobal('fetch', vi.fn(async () => json({ passwordReset: false })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ passwordReset: false })),
+    );
     expect(await fetchResetAvailable()).toBe(false);
-    vi.stubGlobal('fetch', vi.fn(async () => json({}, 404)));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({}, 404)),
+    );
     expect(await fetchResetAvailable()).toBe(false);
-    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('offline'))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.reject(new Error('offline'))),
+    );
     expect(await fetchResetAvailable()).toBe(false);
   });
 
@@ -41,7 +53,10 @@ describe('password reset client', () => {
   });
 
   it('throws an ApiError with the server code', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'invalid_token' }, 400)));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ error: 'invalid_token' }, 400)),
+    );
     await expect(confirmPasswordReset('t', 'p')).rejects.toMatchObject({ code: 'invalid_token' });
   });
 });

@@ -65,7 +65,10 @@ export function ResetPasswordScreen() {
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor="confirm-password" className="block text-sm font-medium text-slate-700">
+              <label
+                htmlFor="confirm-password"
+                className="block text-sm font-medium text-slate-700"
+              >
                 Repeat the new password
               </label>
               <input
