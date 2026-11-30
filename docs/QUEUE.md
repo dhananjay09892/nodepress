@@ -51,6 +51,12 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Scope: create, list and revoke personal API tokens (hashed at rest), Bearer auth middleware.
 - Done when: tests cover token auth and revocation.
 
+### N85 · Two-factor authentication (TOTP), first slice
+
+- Depends on: N04
+- Scope: PLAN.md 4.5 lists 2FA as a later item. Server side: RFC 6238 TOTP with `node:crypto` (SHA-1, 6 digits, 30 s, one step of drift), enrolment (`POST /api/v1/auth/2fa/setup` returns the secret and an `otpauth://` URI, `POST .../confirm` checks a first code), ten single-use recovery codes stored hashed, a second step at login (`POST /api/v1/auth/login` answers `{ twoFactor: true }` and a short-lived challenge instead of a session until a valid code or recovery code arrives), disabling needs the password and a code, the same rate limits as login, and sessions of that user ended on enabling. TOTP secrets must be readable, so they are encrypted at rest with AES-256-GCM using `NODEPRESS_SECRET` (2FA is unavailable, and says why, while it is unset). Admin: an "Account security" screen (no QR code library; show the secret and the URI) and the second login step.
+- Done when: tests cover the RFC 6238 test vectors, enrolment, login with a code and with a recovery code (used once), wrong and replayed codes, the rate limit, disabling and the missing-secret case; a Playwright test enrols and signs in with a generated code.
+
 ### N06 · Content service with revisions
 
 - Depends on: N03
@@ -98,6 +104,12 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Depends on: N12
 - Scope: follow-up to N12. Store and return custom field values (the `content_meta` table, validated by the content type registry) through the content routes; assign and return taxonomy terms (`categories`, `tags`, custom taxonomies) on create/update/get with `manage_categories` checks; optional anonymous `GET` of published items for headless sites (off by default, a setting turns it on); document all of it in the OpenAPI document.
 - Done when: API tests cover field validation errors, term assignment and permission denial, and anonymous reads when enabled and disabled.
+
+### N84 · Typed client for headless sites: `@nodepress/client`
+
+- Depends on: N12, N43
+- Scope: PLAN.md 4.8 promises a typed client SDK for Next.js, Astro and SvelteKit front ends. Add `packages/client` (no runtime dependencies, `fetch` only, works in Node, browsers and edge runtimes): list and get content of a type with filters, sorting, pagination and field selection, terms, media URLs, the public-read setting, typed errors (`NodePressError` with status and code), an optional Bearer token, and types derived from the OpenAPI document of `/api/v1/openapi.json`. Add a guide page to `apps/docs` with an Astro example.
+- Done when: tests with a fake `fetch` cover each call, pagination, errors and the token; the package builds in CI and the docs build.
 
 ### N13 · Webhooks
 
@@ -191,6 +203,18 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Scope: follow-up to N21, which delivered the admin extension registry (`context.admin`: `addPage`, `addMenuItem`, `addPostField`), `GET`/`PATCH /api/v1/admin-extensions`, the sidebar menu items and plugin settings pages, and made fields added with `addPostField` part of the content type (`content-type:fields` filter), so the content API already stores, validates and returns them in `meta`. Show them in the post edit sidebar: the edit screen reads the content type's `fields` from `/api/v1/content-types`, draws a "Custom fields" panel for every field that core does not already have a panel for (text, number, boolean, date, select; skip media, relation and rich text for now), saves them through `meta` with the rest of the post, and sends only the fields that changed. Add an example `subtitle` field to `plugins/hello-nodepress`.
 - Done when: Playwright test fills in the example plugin's field on a post, saves, reloads and sees it; unit tests cover the draft/diff helpers.
 
+### N86 · Repeater and group fields
+
+- Depends on: N07, N43
+- Scope: PLAN.md 4.3 lists `repeater` and `group` fields; the registry has text, rich text, number, boolean, date, select, media and relation. Add both to `registerContentType()` field definitions (Zod validated, nested fields of the existing types, nesting up to 2 levels, at most 50 repeater items, `minItems`/`maxItems`), stored as JSON in `content_meta`, returned by the content API and described in the OpenAPI document, with clear field-path errors (`links[2].url`). Plugins can use them through `context.admin.addPostField`.
+- Done when: tests cover validation (nesting limit, item limit, wrong types, error paths), storage round trip, the OpenAPI schema and the plugin path. The admin UI is N87.
+
+### N87 · Admin UI for repeater and group fields
+
+- Depends on: N86
+- Scope: follow-up to N86. The post edit screen's "Custom fields" panel draws `group` fields as a fieldset and `repeater` fields as a list of items with keyboard-operable Add, Remove, Move up and Move down buttons (names that contain their visible text, focus kept on the pressed item), nested text, number, boolean, date and select fields, field errors shown next to the field with the path, and saving only what changed.
+- Done when: unit tests cover the draft and diff helpers; a Playwright test adds, reorders and removes repeater items by keyboard and sees them after a reload; the axe run covers the screen.
+
 ## Phase 3: Themes & front end
 
 ### N22 · Theme loader and template hierarchy
@@ -210,6 +234,12 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Depends on: N23
 - Scope: follow-up to N23. The server does not pass `renderBody` to the theme system yet, so Aurora (like the starter theme) shows a post's title and excerpt but not its body. Wire `themes.renderBody` in `apps/server/src/main.ts` to the block renderer in `@nodepress/editor` (`renderBlocks` with the core registry; add the workspace dependency to the server). The stored `ContentBlock` (`text`) and the editor `Block` (`content` text nodes) shapes differ: convert in one tested adapter and apply the `post:content` filter to the result. Skip unknown blocks without failing the page.
 - Done when: a server test publishes a post with paragraph, heading and list blocks and sees the HTML at its permalink, and the CI smoke test checks it.
+
+### N82 · Responsive images: srcset and sizes
+
+- Depends on: N11, N50
+- Scope: PLAN.md promises responsive `srcset` by default. The block renderer (`core/image`) and Aurora's featured image should output `srcset` and `sizes` from the media variants (thumbnail, medium, large and the original; WebP where a variant exists), `width` and `height` (no layout shift) and `loading="lazy"` except for the first image on a page. Images whose address is not a known media file stay as they are. Everything escaped.
+- Done when: renderer tests cover a media image (srcset order, sizes, dimensions), an external image and a missing variant; an Aurora test checks the featured image markup; Lighthouse performance stays at 95 or higher.
 
 ### N24 · Menus and widget areas
 
@@ -243,6 +273,12 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Scope: theme settings schema (colors, fonts, logo) edited in the admin with a live preview frame.
 - Done when: Playwright test changes a color and sees it in preview.
 
+### N88 · Child themes
+
+- Depends on: N22
+- Scope: PLAN.md 4.6 promises child themes that override single templates. Add `parent` to `theme.json`: template lookup falls back from the child to the parent through the template hierarchy, assets resolve child first and then parent, the settings schema and defaults merge (the child wins), and `nodepress theme create --child <parent>` scaffolds one. A missing parent or a loop (`a` is the parent of `b` and `b` of `a`) refuses that theme with a clear message and the site falls back to the default theme; it never takes the site down.
+- Done when: tests cover the override and fallback of templates and assets, the merged settings, the missing-parent and loop cases and the scaffolder; the docs theme guide has a child theme section.
+
 ### N26 · Page cache and SEO basics
 
 - Depends on: N23
@@ -255,6 +291,18 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Depends on: N26
 - Scope: follow-up to N26, which delivered the page cache, `/sitemap.xml` and `/feed.xml`. Give themes what they need for SEO tags: a `meta` template prop (`description` from the excerpt or tagline, canonical URL, `og:title`, `og:description`, `og:type` `article` or `website`, `og:url`, `og:site_name`, and `og:image` from a post's `featured_image` custom field when it has one) built in the server from the public site address (`SITE_URL`, else the request origin), a `meta:tags` filter so plugins (the SEO plugin, N30) can change it, and `<link rel="canonical">`, the description, Open Graph tags and an RSS `<link rel="alternate">` in Aurora's `<head>` (every value escaped; Aurora's Lighthouse accessibility score must stay at or above 95).
 - Done when: server tests cover the `meta` prop (post, page, front page, 404) and the filter, an Aurora test checks the tags and their escaping, and the CI smoke test finds the canonical link on the front page.
+
+### N80 · Archive pages: categories, tags, authors and the posts page
+
+- Depends on: N09, N22, N23, N08
+- Scope: the theme system knows an `archive` target (`archive-{type}` → `archive` → `index`) but the front-end resolver does not route to it. Add public archive routes: `/category/:slug`, `/tag/:slug`, custom taxonomies at `/<taxonomy>/:slug`, `/author/:slug` and the post list at `/blog`, each paginated at `/page/:n` (10 posts a page, a setting), published content only, unknown slugs and pages past the end answer 404. Pass `posts`, `term` or `author`, and `pagination` (with previous and next paths) to the template; add an `archive` template to Aurora and the starter theme (accessible pagination with `rel="prev"`/`rel="next"` links); link terms from a post; put the archive pages in the sitemap; keep the page cache and its purge on publish working for them.
+- Done when: server tests cover each route, pagination edges, drafts never listed and 404s; an Aurora test renders an archive and its pagination; the CI smoke test fetches `/blog`.
+
+### N81 · Site search
+
+- Depends on: N80
+- Scope: public search at `/search?q=` over the title, excerpt and text of published posts and pages (parameterized queries; `%` and `_` escaped; at most 20 results a page; queries over 100 characters refused), a search form in Aurora's header, a `search` template (`search` → `archive` → `index`), a `search:results` filter so plugins can change the results, a per-address rate limit, and no logging of queries. The search page is not cached per query and carries `noindex`.
+- Done when: tests cover matching, escaping of wildcards, an HTML query shown escaped, no results, the rate limit and the filter; the Lighthouse accessibility score stays at 95 or higher.
 
 ## Phase 4: Plugin system
 
@@ -288,6 +336,12 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Depends on: N27
 - Scope: `packages/cli` with `dev`, `migrate`, `plugin create`, `theme create`.
 - Done when: CI scaffolds a plugin and builds it.
+
+### N83 · Static export: `nodepress build --static`
+
+- Depends on: N26, N29, N80
+- Scope: PLAN.md 4.9 promises a static export mode. Add `nodepress build --static --out <dir>` to the CLI: it starts the app in process against the configured database, requests every public route (front page, posts, pages, archives and their pagination, `/sitemap.xml`, `/feed.xml`, theme assets and the uploads that are referenced) and writes the answers as files (`/about` becomes `about/index.html`). Nothing under `/admin` or `/api` is written, dynamic parts (the contact form, search) are listed in the report as not working on a static host, links are checked and broken internal ones listed, and a `SITE_URL` is required so absolute URLs are right.
+- Done when: tests export a fixture site and check the files, the exclusions and the report; CI serves the output with a plain file server and the smoke checks pass on it.
 
 ### N67 · Plugin routes and database access
 
@@ -512,6 +566,12 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Depends on: N42
 - Scope: a landing page for the docs site (`apps/docs`, Starlight splash page): what NodePress is, why it exists, the three-step quick start, feature highlights taken from PLAN.md, links to the docs, the plugin guide and GitHub. Accessible, no tracking, no external fonts. Launch posts are the owner's to write; add a `docs/launch-checklist.md` with the items that need the owner (domain, announcement text, screenshots).
 - Done when: the docs build in CI and the page passes the Lighthouse accessibility check; `docs/launch-checklist.md` lists what the owner must provide.
+
+### N89 · Private beta kit
+
+- Depends on: N73
+- Scope: PLAN.md Phase 6 has a private beta with 10 to 20 real sites. Prepare everything except finding the testers: `docs/beta/README.md` (what the beta is, who it is for, what is expected of testers, how long, what is and is not supported), `docs/beta/tester-checklist.md` (install, write and publish a post, try a plugin and a theme, import from WordPress, back up and restore, and what to report), GitHub issue forms (`.github/ISSUE_TEMPLATE/bug.yml`, `beta-feedback.yml`, `config.yml`) with the version, database, host and steps asked for and a reminder never to paste secrets, and a `docs/beta/triage.md` for the owner (labels, response times, what blocks 1.0). The builder cannot recruit testers: the owner items (who to invite, where the invitation is posted, a contact address) are listed in the README and in `docs/launch-checklist.md`.
+- Done when: the issue forms are valid (a test parses them: required fields present, no secrets asked for), the docs are linked from the docs site and `README.md` only links to `docs/beta/`.
 
 ### N99 · Plan the next tasks
 
