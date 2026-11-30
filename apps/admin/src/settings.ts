@@ -99,6 +99,7 @@ export interface SettingsDraft {
   site_title: string;
   tagline: string;
   timezone: string;
+  locale: string;
   front_page_id: string; // '' = latest posts
   posts_per_page: string;
   discourage_search_engines: boolean;
@@ -135,6 +136,9 @@ export function diffSettings(
         break;
       case 'timezone':
         value = draft.timezone;
+        break;
+      case 'locale':
+        value = draft.locale;
         break;
       case 'front_page_id':
         value = draft.front_page_id === '' ? null : Number(draft.front_page_id);

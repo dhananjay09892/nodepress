@@ -76,6 +76,13 @@ describe('diffSettings', () => {
     });
   });
 
+  it('sends a changed language and nothing when it is untouched', () => {
+    expect(diffSettings('general', saved, toDraft(saved))).toEqual({});
+    expect(diffSettings('general', saved, { ...toDraft(saved), locale: 'de' })).toEqual({
+      locale: 'de',
+    });
+  });
+
   it('sends checkbox changes and a new permalink pattern', () => {
     const draft = { ...toDraft(saved), api_public_read: true, permalink_structure: '/:year/:slug' };
     expect(diffSettings('reading', saved, draft)).toEqual({ api_public_read: true });
