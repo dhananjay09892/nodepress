@@ -719,7 +719,13 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
       if (!item) return next();
       applyPreviewHeaders(c);
       const siteName = currentSiteName();
-      const themed = await renderThemed({ kind: 'content', content: item }, c.req.path, siteName, 200, c.req.url);
+      const themed = await renderThemed(
+        { kind: 'content', content: item },
+        c.req.path,
+        siteName,
+        200,
+        c.req.url,
+      );
       if (themed !== undefined) {
         return c.html(await np.hooks.applyFilters('render:html', themed, { path: c.req.path }));
       }

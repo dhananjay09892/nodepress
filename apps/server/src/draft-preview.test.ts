@@ -73,7 +73,11 @@ beforeEach(async () => {
     ['author2', 'author'],
     ['subscriber', 'subscriber'],
   ] as const) {
-    const user = await users.create({ email: `${name}@example.com`, password: 'pw-123456789', role });
+    const user = await users.create({
+      email: `${name}@example.com`,
+      password: 'pw-123456789',
+      role,
+    });
     ids[name] = user.id;
     tokens[name] = (await apiTokens.create(user.id, { name })).token;
   }
@@ -112,7 +116,11 @@ async function makeLink(who: string | null, type: string, id: number) {
     headers: who ? { authorization: `Bearer ${tokens[who]}` } : {},
   });
   const text = await res.text();
-  return { res, status: res.status, json: text ? (JSON.parse(text) as Record<string, string>) : {} };
+  return {
+    res,
+    status: res.status,
+    json: text ? (JSON.parse(text) as Record<string, string>) : {},
+  };
 }
 
 const draft = (authorId: number, title = 'Secret Draft') =>
@@ -123,7 +131,9 @@ describe('preview link endpoint', () => {
     const post = await draft(ids.author!);
     const { status, json, res } = await makeLink('author', 'post', post.id);
     expect(status).toBe(200);
-    expect(json.url).toMatch(new RegExp(`^/np/preview/post/${post.id}\\?token=\\d+\\.[A-Za-z0-9_-]{43}$`));
+    expect(json.url).toMatch(
+      new RegExp(`^/np/preview/post/${post.id}\\?token=\\d+\\.[A-Za-z0-9_-]{43}$`),
+    );
     expect(Date.parse(json.expiresAt!) - clock).toBeGreaterThan(23.9 * 3600 * 1000);
     expect(res.headers.get('cache-control')).toBe('no-store');
   });

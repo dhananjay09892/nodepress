@@ -33,7 +33,10 @@ describe('fetchPreviewLink', () => {
 
 describe('openPreview', () => {
   it('opens a tab and sends it to the link', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ url: '/np/preview/post/7?token=1.x' })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(json({ url: '/np/preview/post/7?token=1.x' })),
+    );
     const tab = { opener: 'x', location: { href: '' }, close: vi.fn() };
     const open = vi.fn().mockReturnValue(tab);
     await openPreview('post', 7, 'c', open);

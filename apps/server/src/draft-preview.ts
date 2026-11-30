@@ -41,11 +41,7 @@ function editCapabilities(type: string): { edit: string; editOthers: string } {
     : { edit: 'edit_posts', editOthers: 'edit_others_posts' };
 }
 
-async function mayEdit(
-  capabilities: Capabilities,
-  user: User,
-  item: Content,
-): Promise<boolean> {
+async function mayEdit(capabilities: Capabilities, user: User, item: Content): Promise<boolean> {
   const caps = editCapabilities(item.type);
   if (!(await capabilities.can(user, caps.edit))) return false;
   return item.authorId === user.id || (await capabilities.can(user, caps.editOthers));

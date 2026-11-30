@@ -44,7 +44,13 @@ describe('preview tokens', () => {
   });
 
   it('rejects malformed input', () => {
-    const malformed = ['', 'x', '1.2', `${'9'.repeat(13)}.${'A'.repeat(43)}`, `1.${'A'.repeat(500)}`];
+    const malformed = [
+      '',
+      'x',
+      '1.2',
+      `${'9'.repeat(13)}.${'A'.repeat(43)}`,
+      `1.${'A'.repeat(500)}`,
+    ];
     for (const bad of malformed) {
       expect(verifyPreviewToken(SECRET, subject, bad, NOW)).toBe(false);
     }
