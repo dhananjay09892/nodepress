@@ -280,6 +280,12 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Scope: visitors can search published posts and pages. `GET /search?q=` is rendered by the theme system with a new `search` template (hierarchy `search` → `index`), results are matched on title, excerpt and text of the blocks (case-insensitive, a plain `LIKE` with escaped wildcards through Drizzle, no raw SQL), paged, never include drafts or trashed items, and a `search:query` filter lets plugins change the query or results. Aurora gets an accessible search form in the header (a `<form role="search">` that works without script) and a results page with a no-results message. Search pages are not stored in the page cache and `noindex` is set in their meta. The query is capped in length and rate limited per client.
 - Done when: server tests cover matching, escaping of `%` and `_`, drafts being excluded, paging, the filter and the rate limit; an Aurora test checks the form and the results markup; the CI smoke test finds a published post by search.
 
+### N90 · Search over plain text, not block JSON
+
+- Depends on: N80
+- Scope: follow-up to N80, which matches body text with a `LIKE` on the stored block JSON cast to text, so a query such as `paragraph` or `core` also matches block type names and attribute keys, and text containing quotes or backslashes is matched in its JSON-escaped form. Add a `search_text` column to `content` (plain text of title, excerpt and blocks, filled on every save and backfilled by a migration), make `searchIn: ['body']` match that column, and add ranking (title matches first) to the search results.
+- Done when: store tests (SQLite and PostgreSQL) show that block type names and keys never match, that quotes match, and that a title match ranks above a body match.
+
 ### N81 · Category, tag and author archives
 
 - Depends on: N23, N08
