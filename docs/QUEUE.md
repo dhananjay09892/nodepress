@@ -190,6 +190,7 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Depends on: N05, N14
 - Scope: the admin has no place for a user to manage their own account. Add a "Profile" screen (any logged-in user): change display name, email and password (current password required; ends other sessions), and list, create and revoke personal API tokens (`/api/v1/tokens`; show a new token once, with a copy button, and never again; list name, last used and created). Add `PATCH /api/v1/auth/me` for the profile fields if it does not exist.
 - Done when: API tests cover the profile changes, wrong current password and ending other sessions; a Playwright test creates a token, sees it once and revokes it; unit tests cover the form helpers.
+- Status: built (see `docs/features/profile-screen.md`).
 
 ### N85 · Two-factor authentication (TOTP)
 

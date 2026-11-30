@@ -1,5 +1,6 @@
 import {
   ApiTokenValidationError,
+  DuplicateEmailError,
   MAX_PASSWORD_LENGTH,
   RateLimiter,
   verifyCsrfToken,
@@ -8,6 +9,7 @@ import {
   type SessionRecord,
   type SessionsService,
   type User,
+  UserValidationError,
   type UsersService,
 } from '@nodepress/core';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
@@ -24,14 +26,15 @@ export interface AuthContext {
 
 /** Who is making a request, however they proved it. Set by the `authenticate` middleware. */
 export type Principal =
-  { via: 'session'; user: User } | { via: 'token'; user: User; token: ApiToken };
+  | { via: 'session'; user: User }
+  | { via: 'token'; user: User; token: ApiToken };
 
 export interface AuthEnv {
   Variables: { auth: AuthContext | null; principal: Principal | null };
 }
 
 export interface AuthOptions {
-  users: Pick<UsersService, 'authenticate'>;
+  users: Pick<UsersService, 'authenticate'> & Partial<Pick<UsersService, 'update'>>;
   sessions: SessionsService;
   /** Enables personal API tokens: Bearer authentication and the `/api/v1/tokens` routes. */
   apiTokens?: ApiTokensService;
@@ -298,6 +301,126 @@ export function createAuth(options: AuthOptions): Auth {
     return c.json({ user: publicUser(auth.user), csrfToken: auth.csrfToken });
   });
 
+  routes.patch('/me', async (c) => {
+    const auth = c.get('auth');
+    if (!auth) return bearerChallenge(c);
+    if (!csrfOk(c, auth)) return c.json({ error: 'csrf_failed' }, 403);
+    if (!options.users.update) return c.json({ error: 'not_found' }, 404);
+    const type = c.req.header('content-type') ?? '';
+    if (!type.toLowerCase().startsWith('application/json')) {
+      return c.json({ error: 'unsupported_media_type' }, 415);
+    }
+    const raw = await c.req.text();
+    if (raw.length > MAX_BODY_BYTES) return c.json({ error: 'payload_too_large' }, 413);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return c.json({ error: 'invalid_json' }, 400);
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return c.json({ error: 'invalid_request' }, 400);
+    }
+    const body = parsed as Record<string, unknown>;
+    const { displayName, email, newPassword, currentPassword } = body;
+    for (const [field, value] of Object.entries({
+      displayName,
+      email,
+      newPassword,
+      currentPassword,
+    })) {
+      if (value !== undefined && typeof value !== 'string') {
+        return c.json({ error: 'invalid_request', message: `${field} must be a string` }, 400);
+      }
+    }
+    if (
+      typeof newPassword === 'string' &&
+      (newPassword.length === 0 || newPassword.length > MAX_PASSWORD_LENGTH)
+    ) {
+      return c.json(
+        {
+          error: 'invalid_request',
+          field: 'newPassword',
+          message: `Password must be 1 to ${MAX_PASSWORD_LENGTH} characters`,
+        },
+        400,
+      );
+    }
+
+    const user = auth.user;
+    const emailChanged =
+      typeof email === 'string' && email.trim().toLowerCase() !== user.email.toLowerCase();
+    const passwordChanged = typeof newPassword === 'string';
+
+    // A changed email or password proves the current password first (a stolen session alone is not enough).
+    if (emailChanged || passwordChanged) {
+      if (typeof currentPassword !== 'string' || currentPassword.length === 0) {
+        return c.json(
+          {
+            error: 'invalid_request',
+            field: 'currentPassword',
+            message: 'Enter your current password',
+          },
+          400,
+        );
+      }
+      if (currentPassword.length > MAX_PASSWORD_LENGTH) {
+        return c.json({ error: 'invalid_credentials', field: 'currentPassword' }, 403);
+      }
+      const key = `email:${user.email.toLowerCase()}`;
+      const limit = byEmail.check(key);
+      if (!limit.allowed) {
+        c.header('Retry-After', String(Math.max(1, Math.ceil(limit.retryAfterMs / 1000))));
+        return c.json({ error: 'rate_limited' }, 429);
+      }
+      if (!(await options.users.authenticate(user.email, currentPassword))) {
+        byEmail.fail(key);
+        return c.json({ error: 'invalid_credentials', field: 'currentPassword' }, 403);
+      }
+      byEmail.reset(key);
+    }
+
+    let updated: User;
+    try {
+      updated = await options.users.update(user.id, {
+        ...(typeof displayName === 'string' ? { displayName } : {}),
+        ...(emailChanged ? { email: email as string } : {}),
+        ...(passwordChanged ? { password: newPassword as string } : {}),
+      });
+    } catch (error) {
+      if (error instanceof DuplicateEmailError) {
+        return c.json({ error: 'duplicate_email', field: 'email', message: error.message }, 409);
+      }
+      if (error instanceof UserValidationError) {
+        const field = /email/i.test(error.message)
+          ? 'email'
+          : /display name/i.test(error.message)
+            ? 'displayName'
+            : undefined;
+        return c.json(
+          { error: 'invalid_request', ...(field ? { field } : {}), message: error.message },
+          400,
+        );
+      }
+      throw error;
+    }
+
+    if (!passwordChanged) return c.json({ user: publicUser(updated), csrfToken: auth.csrfToken });
+
+    // A new password ends every session, this one included, and starts a fresh one here.
+    await options.sessions.destroyAllForUser(user.id);
+    const created = await options.sessions.create(user.id);
+    setCookie(c, cookieName, created.token, {
+      httpOnly: true,
+      secure,
+      sameSite: 'Lax',
+      path: '/',
+      expires: created.expiresAt,
+      maxAge: Math.floor(options.sessions.ttlMs / 1000),
+    });
+    return c.json({ user: publicUser(updated), csrfToken: created.csrfToken });
+  });
+
   return { routes, loadSession, requireAuth, originGuard, authenticate, tokenRoutes, cookieName };
 }
 
@@ -334,6 +457,7 @@ export function clientIp(c: Context<AuthEnv>, trustProxy: boolean): string {
     if (forwarded) return forwarded;
   }
   const env = c.env as unknown as
-    { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
+    | { incoming?: { socket?: { remoteAddress?: string } } }
+    | undefined;
   return env?.incoming?.socket?.remoteAddress ?? 'unknown';
 }
