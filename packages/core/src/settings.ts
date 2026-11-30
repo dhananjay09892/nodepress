@@ -116,7 +116,10 @@ function timezone(value: unknown): string {
 
 function locale(value: unknown): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 35) {
-    throw new SettingValidationError('locale', 'locale must be a language tag such as "en" or "de"');
+    throw new SettingValidationError(
+      'locale',
+      'locale must be a language tag such as "en" or "de"',
+    );
   }
   try {
     return Intl.getCanonicalLocales(value)[0]!;

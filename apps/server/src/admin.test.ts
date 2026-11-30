@@ -114,7 +114,9 @@ describe('admin app language', () => {
 
   it('writes the site language and direction into <html>', async () => {
     const de = await appWith(() => 'de');
-    expect(await (await de.request(`${BASE}/admin/`)).text()).toContain('<html lang="de" dir="ltr">');
+    expect(await (await de.request(`${BASE}/admin/`)).text()).toContain(
+      '<html lang="de" dir="ltr">',
+    );
     const ar = await appWith(async () => 'ar-EG');
     expect(await (await ar.request(`${BASE}/admin/login`)).text()).toContain(
       '<html lang="ar-EG" dir="rtl">',
@@ -122,7 +124,11 @@ describe('admin app language', () => {
   });
 
   it('falls back to en for a bad or failing locale and never lets markup through', async () => {
-    for (const locale of [() => '"><script>', () => '', () => Promise.reject(new Error('db down'))]) {
+    for (const locale of [
+      () => '"><script>',
+      () => '',
+      () => Promise.reject(new Error('db down')),
+    ]) {
       const html = await (await (await appWith(locale)).request(`${BASE}/admin/`)).text();
       expect(html).toContain('<html lang="en" dir="ltr">');
       expect(html).not.toContain('<script>');

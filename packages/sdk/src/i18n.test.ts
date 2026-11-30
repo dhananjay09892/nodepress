@@ -34,9 +34,9 @@ describe('formatMessage', () => {
     expect(formatMessage(ru, { n: 1 }, 'ru')).toBe('1 файл');
     expect(formatMessage(ru, { n: 3 }, 'ru')).toBe('3 файла');
     expect(formatMessage(ru, { n: 5 }, 'ru')).toBe('5 файлов');
-    expect(formatMessage('{n, plural, one {# Beitrag} other {# Beiträge}}', { n: 1234 }, 'de')).toBe(
-      '1.234 Beiträge',
-    );
+    expect(
+      formatMessage('{n, plural, one {# Beitrag} other {# Beiträge}}', { n: 1234 }, 'de'),
+    ).toBe('1.234 Beiträge');
   });
 
   it('supports placeholders inside plural branches', () => {
@@ -64,9 +64,9 @@ describe('placeholders and checkCatalog', () => {
 
   it('accepts a matching catalog and a partial one', () => {
     const en = { a: 'Hi {name}', b: POSTS, c: 'x' };
-    expect(checkCatalog(en, { a: 'Hallo {name}', b: '{n, plural, one {# E} other {# Es}}' })).toEqual(
-      [],
-    );
+    expect(
+      checkCatalog(en, { a: 'Hallo {name}', b: '{n, plural, one {# E} other {# Es}}' }),
+    ).toEqual([]);
   });
 
   it('reports extra keys, different placeholders and malformed messages', () => {

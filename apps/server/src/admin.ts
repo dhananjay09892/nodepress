@@ -45,7 +45,10 @@ const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'ug', 'yi', '
  * A valid language tag and its text direction, for `<html lang dir>`. Anything that is not a
  * valid tag (or that throws) becomes `en`, so the value is always safe inside an attribute.
  */
-export function languageAttributes(locale: string | undefined): { lang: string; dir: 'ltr' | 'rtl' } {
+export function languageAttributes(locale: string | undefined): {
+  lang: string;
+  dir: 'ltr' | 'rtl';
+} {
   try {
     const lang = Intl.getCanonicalLocales(locale ?? 'en')[0] ?? 'en';
     return { lang, dir: RTL_LANGUAGES.has(new Intl.Locale(lang).language) ? 'rtl' : 'ltr' };

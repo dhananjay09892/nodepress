@@ -60,7 +60,9 @@ describe('admin in German', () => {
     expect(renderToStaticMarkup(createElement(LoginForm, props))).toContain('Sign in to NodePress');
     const root = { lang: '', dir: '' };
     setLocale('de', root);
-    const html = renderToStaticMarkup(createElement(LoginForm, { ...props, error: t('error.forbidden') }));
+    const html = renderToStaticMarkup(
+      createElement(LoginForm, { ...props, error: t('error.forbidden') }),
+    );
     expect(html).toContain('Bei NodePress anmelden');
     expect(html).toContain('>Passwort<');
     expect(html).toContain('>Anmelden<');

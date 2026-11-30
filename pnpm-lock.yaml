@@ -40,6 +40,9 @@ importers:
       '@nodepress/editor':
         specifier: workspace:*
         version: link:../../packages/editor
+      '@nodepress/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       '@tanstack/react-query':
         specifier: ^5.62.0
         version: 5.107.1(@types/react@19.3.0)(react@19.3.1)
@@ -226,6 +229,9 @@ importers:
 
   themes/aurora:
     dependencies:
+      '@nodepress/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       hono:
         specifier: ^4.6.0
         version: 4.13.17
