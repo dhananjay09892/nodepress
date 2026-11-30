@@ -271,7 +271,7 @@ Timeline assumes 1–2 developers part-time; adjust as the team grows.
 - [x] First-party plugin: SEO (N30)
 - [x] First-party plugin: Contact Form (service and API N31; block and SMTP N56; Messages screen N64)
 - [x] First-party plugin: Redirects (service, CSV and API N32; admin screen N57)
-- [x] Personal data export and erasure for contact messages and user accounts (N89, `docs/features/privacy-tools.md`)
+- [ ] Personal data export and erasure for contact messages and user accounts — API, retention job and audit log done (N89, `docs/features/privacy-tools.md`); Privacy screen is N97
 - [x] First-party plugin: Analytics (privacy-friendly) — counting, summary API and retention N69; admin screen N70
 - [ ] Plugin author docs + example repo
 
