@@ -27,6 +27,6 @@ Both are typed through `FilterMap` declaration merging; a failing listener is is
 
 ## Limits and not built yet
 
-- The body is searched as the stored block JSON cast to text, so block type names and attribute keys can match too, and quotes are matched in escaped form. N90 adds a plain-text `search_text` column and ranking.
+- The body is searched as the stored block JSON cast to text, so block type names and attribute keys can match too, and quotes are matched in escaped form. N100 adds a plain-text `search_text` column and ranking.
 - No stemming, no phrase or boolean operators, no highlighting.
 - The rate limiter is per process (it is in memory).
