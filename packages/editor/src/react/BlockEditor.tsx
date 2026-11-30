@@ -1,8 +1,9 @@
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { envelopeToTiptap, tiptapToEnvelope, type TiptapDoc } from '../tiptap-json.js';
 import type { BlockDocument } from '../types.js';
 import { createExtensions } from './extensions.js';
+import { FieldsDialog, type DialogSpec } from './FieldsDialog.js';
 
 export interface BlockEditorProps {
   /** Initial document. Later changes to this prop replace the content only if they differ from the last emitted value. */
@@ -36,15 +37,12 @@ function ToolbarButton(props: {
   );
 }
 
-function ask(message: string, fallback = ''): string | null {
-  const answer = window.prompt(message, fallback);
-  return answer === null || answer.trim() === '' ? null : answer.trim();
-}
-
 function Toolbar({ editor }: { editor: Editor }) {
   const run = () => editor.chain().focus();
+  const [dialog, setDialog] = useState<DialogSpec | null>(null);
   return (
     <div role="toolbar" aria-label="Formatting" className="mb-2 flex flex-wrap gap-1">
+      {dialog && <FieldsDialog spec={dialog} onClose={() => setDialog(null)} />}
       <ToolbarButton
         label="Bold"
         active={editor.isActive('bold')}
@@ -83,12 +81,25 @@ function Toolbar({ editor }: { editor: Editor }) {
       <ToolbarButton
         label="Link"
         active={editor.isActive('link')}
-        onClick={() => {
-          const current = (editor.getAttributes('link')['href'] as string | undefined) ?? '';
-          const href = ask('Link URL (leave empty to remove)', current);
-          if (href === null) run().unsetLink().run();
-          else run().setLink({ href }).run();
-        }}
+        onClick={() =>
+          setDialog({
+            title: 'Link',
+            submitLabel: 'Apply',
+            fields: [
+              {
+                name: 'href',
+                label: 'Link address',
+                kind: 'link',
+                initial: (editor.getAttributes('link')['href'] as string | undefined) ?? '',
+                hint: 'Leave empty to remove the link.',
+              },
+            ],
+            onSubmit: ({ href = '' }) => {
+              if (!href) run().unsetLink().run();
+              else run().setLink({ href }).run();
+            },
+          })
+        }
       />
       <ToolbarButton
         label="Paragraph"
@@ -130,27 +141,48 @@ function Toolbar({ editor }: { editor: Editor }) {
       />
       <ToolbarButton
         label="Image"
-        onClick={() => {
-          const src = ask('Image URL');
-          if (!src) return;
-          const alt = window.prompt('Alt text (empty for a decorative image)', '') ?? '';
-          run().insertContent({ type: 'npImage', attrs: { src, alt } }).run();
-        }}
+        onClick={() =>
+          setDialog({
+            title: 'Insert image',
+            submitLabel: 'Insert',
+            fields: [
+              { name: 'src', label: 'Image address', kind: 'link', required: true },
+              {
+                name: 'alt',
+                label: 'Alt text',
+                hint: 'Describes the image for people who cannot see it. Leave empty for a decorative image.',
+              },
+            ],
+            onSubmit: ({ src = '', alt = '' }) =>
+              run().insertContent({ type: 'npImage', attrs: { src, alt } }).run(),
+          })
+        }
       />
       <ToolbarButton
         label="Embed"
-        onClick={() => {
-          const url = ask('Video or page URL (https://…)');
-          if (url) run().insertContent({ type: 'npEmbed', attrs: { url } }).run();
-        }}
+        onClick={() =>
+          setDialog({
+            title: 'Embed a video or page',
+            submitLabel: 'Insert',
+            fields: [{ name: 'url', label: 'Address', kind: 'web', required: true }],
+            onSubmit: ({ url = '' }) => run().insertContent({ type: 'npEmbed', attrs: { url } }).run(),
+          })
+        }
       />
       <ToolbarButton
         label="Button"
-        onClick={() => {
-          const text = ask('Button text');
-          const href = text ? ask('Button link') : null;
-          if (text && href) run().insertContent({ type: 'npButton', attrs: { text, href } }).run();
-        }}
+        onClick={() =>
+          setDialog({
+            title: 'Insert button',
+            submitLabel: 'Insert',
+            fields: [
+              { name: 'text', label: 'Button text', required: true },
+              { name: 'href', label: 'Button link', kind: 'link', required: true },
+            ],
+            onSubmit: ({ text = '', href = '' }) =>
+              run().insertContent({ type: 'npButton', attrs: { text, href } }).run(),
+          })
+        }
       />
       <ToolbarButton
         label="Contact form"
