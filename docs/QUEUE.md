@@ -179,6 +179,24 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Scope: follow-up to N20. Add the admin UI to create a user (`POST /api/v1/users` already exists), delete a user with a confirmation (new `DELETE /api/v1/users/:id`, `delete_users`, never yourself, reassign or keep their content as `authorId = null`), and set a new password for a user (`password` on `PATCH`, `edit_users`; ends that user's sessions).
 - Done when: API tests cover delete and password reset (including sessions ended), and a Playwright test adds and deletes a user.
 
+### N83 · Password reset by email
+
+- Depends on: N04, N56
+- Scope: "Forgot password" for users who cannot log in. `POST /api/v1/auth/password-reset` (always answers the same way, whether the email exists or not, rate limited per address and per client) sends a one-time link through the mail adapter; the token is random, stored hashed, valid for 1 hour and single use; `POST /api/v1/auth/password-reset/confirm` sets the new password (same strength rules as user creation), ends all of the user's sessions and deletes their other reset tokens. Add the "Forgot password?" link and the two screens to the admin login. The mail text is a filterable template (`mail:password-reset`). If no mail adapter is configured the link is not offered and the endpoint answers `501` with a clear message.
+- Done when: API tests cover the uniform answer, expiry, single use, session end, rate limit and the no-mail case; the token is shown not to be stored in clear; a Playwright test resets a password with the memory mail adapter.
+
+### N84 · Profile and API tokens screen
+
+- Depends on: N05, N14
+- Scope: the admin has no place for a user to manage their own account. Add a "Profile" screen (any logged-in user): change display name, email and password (current password required; ends other sessions), and list, create and revoke personal API tokens (`/api/v1/tokens`; show a new token once, with a copy button, and never again; list name, last used and created). Add `PATCH /api/v1/auth/me` for the profile fields if it does not exist.
+- Done when: API tests cover the profile changes, wrong current password and ending other sessions; a Playwright test creates a token, sees it once and revokes it; unit tests cover the form helpers.
+
+### N85 · Two-factor authentication (TOTP)
+
+- Depends on: N84
+- Scope: optional TOTP 2FA (RFC 6238, 30 s, 6 digits, implemented with `node:crypto`, no new dependency). A user enables it on the Profile screen: the server makes a secret (stored encrypted with a key derived from the server secret), shows a `otpauth://` URI and a text key (the QR code is drawn in the browser from the URI by a small local encoder, no external service), and activates it after one valid code; 10 one-time recovery codes are shown once and stored hashed. Login then asks for a code (accepting the previous and next step for clock drift, each code usable once, rate limited together with the password attempts). An administrator can reset another user's 2FA (`edit_users`) and a setting `require_2fa_for_admins` can force it for administrators. Hooks: `auth:2fa-required` filter so plugins can add other factors.
+- Done when: tests cover the RFC 6238 test vectors, drift, code reuse, recovery codes, the rate limit, the admin reset and that no secret is returned after set-up; a Playwright test enables 2FA and logs in with a generated code.
+
 ### N21 · Admin extension points
 
 - Depends on: N20
@@ -255,6 +273,24 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Depends on: N26
 - Scope: follow-up to N26, which delivered the page cache, `/sitemap.xml` and `/feed.xml`. Give themes what they need for SEO tags: a `meta` template prop (`description` from the excerpt or tagline, canonical URL, `og:title`, `og:description`, `og:type` `article` or `website`, `og:url`, `og:site_name`, and `og:image` from a post's `featured_image` custom field when it has one) built in the server from the public site address (`SITE_URL`, else the request origin), a `meta:tags` filter so plugins (the SEO plugin, N30) can change it, and `<link rel="canonical">`, the description, Open Graph tags and an RSS `<link rel="alternate">` in Aurora's `<head>` (every value escaped; Aurora's Lighthouse accessibility score must stay at or above 95).
 - Done when: server tests cover the `meta` prop (post, page, front page, 404) and the filter, an Aurora test checks the tags and their escaping, and the CI smoke test finds the canonical link on the front page.
+
+### N80 · Front-end search
+
+- Depends on: N23, N09
+- Scope: visitors can search published posts and pages. `GET /search?q=` is rendered by the theme system with a new `search` template (hierarchy `search` → `index`), results are matched on title, excerpt and text of the blocks (case-insensitive, a plain `LIKE` with escaped wildcards through Drizzle, no raw SQL), paged, never include drafts or trashed items, and a `search:query` filter lets plugins change the query or results. Aurora gets an accessible search form in the header (a `<form role="search">` that works without script) and a results page with a no-results message. Search pages are not stored in the page cache and `noindex` is set in their meta. The query is capped in length and rate limited per client.
+- Done when: server tests cover matching, escaping of `%` and `_`, drafts being excluded, paging, the filter and the rate limit; an Aurora test checks the form and the results markup; the CI smoke test finds a published post by search.
+
+### N81 · Category, tag and author archives
+
+- Depends on: N23, N08
+- Scope: Aurora and the theme system only have the front page, single, page, date and 404 templates. Add archive routes (`/category/:slug`, `/tag/:slug`, custom taxonomies at `/<taxonomy>/:slug`, `/author/:id-or-name`) resolved by the front-end resolver (published items only, newest first, paged, 404 for an unknown term), the template hierarchy `taxonomy-{name}` → `taxonomy` → `archive` → `index` and `author` → `archive` → `index`, matching `meta` and canonical URLs, entries in the sitemap for terms that have content, and links from a post's terms and byline in Aurora. Author archives show the display name only, never the email, and can be turned off with a setting (`author_archives`, default on).
+- Done when: server and theme tests cover each archive, an unknown term (404), paging, the hierarchy, the setting and that no email is exposed; the sitemap test lists the term URLs.
+
+### N82 · Draft preview links
+
+- Depends on: N23, N06
+- Scope: let an editor look at a draft or scheduled post on the real front end. `POST /api/v1/content/:type/:id/preview-link` (`edit_posts` on that item) returns a URL with a signed, expiring token (HMAC with the server secret, default 24 hours, bound to the item id and revision timestamp); the front-end resolver renders the item when the token is valid, with `Cache-Control: no-store`, `noindex` and `Referrer-Policy: no-referrer`, and bypasses the page cache. Invalid or expired tokens get the normal 404. Add a "Preview" button on the post edit screen that opens it in a new tab.
+- Done when: server tests cover a valid token, an expired one, a token for another item, a tampered signature, cache bypass and the headers; a Playwright test opens the preview of an unsaved-to-public draft.
 
 ## Phase 4: Plugin system
 
@@ -464,6 +500,18 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Scope: split from N62. The default policy allows inline styles because the Aurora customizer writes its settings into a `<style>` tag and style attributes, the admin editor and React components set `style` attributes, and the contact form block hides its honeypot with one. Find every inline style (admin build, Aurora, the starter theme, blocks), move them to served stylesheets, classes or CSS variables set from script (`element.style.setProperty` is allowed under CSP), or give the customizer a per-response nonce, then remove `'unsafe-inline'` from `DEFAULT_CSP` and test the admin and both themes with a strict policy.
 - Done when: the default policy has no `'unsafe-inline'`, Playwright and Lighthouse pass with it, and the page cache keeps working with the nonce (if one is used).
 
+### N86 · Translatable core strings
+
+- Depends on: N14, N23
+- Scope: PLAN.md promises an i18n-ready core. Add a tiny message catalog in `@nodepress/sdk` (`t(key, params)` with ICU-style plurals through `Intl.PluralRules`, no new dependency), JSON catalogs per locale loaded from `packages/*/locales`, a `locale` setting (General settings screen) and a per-user locale, `<html lang>` and `dir` set from it, and `en` as the fallback for any missing key. Move the strings of the login screen, the shell, the post list and Aurora's fixed texts (skip link, search, 404, pagination) into catalogs, and add a second locale (`de`) to prove the path. Plugins and themes can ship their own catalogs through `locales` in their manifest. A test fails if a locale has keys the `en` catalog lacks or placeholders that do not match.
+- Done when: unit tests cover plural rules, fallback and the placeholder check; the admin and Aurora render in `de` in a test; `docs/features/i18n.md` explains how to add a locale.
+
+### N87 · Site health screen
+
+- Depends on: N27, N10, N76
+- Scope: an admin "Site health" screen and `GET /api/v1/health/details` (`manage_options`; the public `/healthz` stays minimal) listing checks with status ok / warning / failing and a short fix hint: database reachable and migrations current, job queue (oldest waiting job, failed jobs in the last day), mail adapter configured and last send result, media storage writable (or S3 reachable with a harmless HEAD), plugins that failed to activate, `SITE_URL` set and HTTPS, the secret length, the page cache adapter, Node version, and free disk space for local storage. Checks are plugin-extendable through a `health:checks` filter, run with a timeout each and in parallel, and a failing check never breaks the screen. Never print secrets or connection strings.
+- Done when: API tests cover each check with fakes (ok and failing), the timeout, the plugin filter and the permission denial; a Playwright test opens the screen; the output is shown not to contain secret values.
+
 ### N71 · Accessibility audit of the admin
 
 - Depends on: none
@@ -512,6 +560,19 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Depends on: N42
 - Scope: a landing page for the docs site (`apps/docs`, Starlight splash page): what NodePress is, why it exists, the three-step quick start, feature highlights taken from PLAN.md, links to the docs, the plugin guide and GitHub. Accessible, no tracking, no external fonts. Launch posts are the owner's to write; add a `docs/launch-checklist.md` with the items that need the owner (domain, announcement text, screenshots).
 - Done when: the docs build in CI and the page passes the Lighthouse accessibility check; `docs/launch-checklist.md` lists what the owner must provide.
+
+### N88 · Releases with Changesets and npm publishing
+
+- Depends on: N35
+- Needs you: create the npm organisation or scope for `@nodepress/*` and add an `NPM_TOKEN` automation secret to the repository (see ADR 0002 for the distribution choice), then delete this line. Without it the task can only be built and dry-run.
+- Scope: PLAN.md calls for Changesets and npm publishing from CI. Add `@changesets/cli` configuration (public packages `@nodepress/*`, `create-nodepress`; the apps and example plugins are ignored), a PR check that asks for a changeset when published packages change, a release workflow that opens a "Version packages" PR on main and publishes with provenance when it is merged, and `docs/releasing.md` with the steps. The workflow publishes only when the `NPM_TOKEN` secret exists, so the repository stays safe without it. Needs npm access to add the dev dependency.
+- Done when: CI runs the changeset check on a PR; a dry run (`changeset publish --dry-run` or `pnpm publish --dry-run`) is part of the release workflow and passes; `docs/releasing.md` exists.
+
+### N89 · Personal data export and erasure
+
+- Depends on: N31, N37
+- Scope: small businesses that collect contact messages need to answer data requests. Add `GET /api/v1/privacy/export?email=` (`manage_options`) that returns one JSON file with everything stored about that email address (the user account without the hash, content they authored, contact submissions and API token names), and `POST /api/v1/privacy/erase` that, after a `confirm` field equal to the email, deletes contact submissions and anonymises the user account (content kept with `authorId = null`, as in N48) and ends their sessions and tokens. Add a "Privacy" screen that runs both and shows what was found or removed, and a retention setting (`contact_retention_days`, default off) enforced by a scheduled job. Every export and erase is written to an audit log row (who, when, how many records, never the data).
+- Done when: API tests cover export content, erasure, the confirmation check, permission denial, the retention job and the audit row; a Playwright test exports and erases a contact message.
 
 ### N99 · Plan the next tasks
 
