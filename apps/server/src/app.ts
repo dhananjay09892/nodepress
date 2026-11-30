@@ -44,6 +44,12 @@ import type { Installer } from './installer.js';
 import { securityHeaders, type SecurityHeadersOptions } from './security-headers.js';
 import { createPageCacheMiddleware } from './page-cache.js';
 import {
+  applyPreviewHeaders,
+  createPreviewLinkRoutes,
+  resolvePreview,
+  type DraftPreviewOptions,
+} from './draft-preview.js';
+import {
   backupThemeSettings,
   createThemeSettingsRoutes,
   type ThemeSettingsService,
@@ -243,6 +249,11 @@ export interface AppOptions {
   };
   /** Serves the built admin app (`dir` = its `dist` folder) at `/admin`. */
   admin?: { dir: string };
+  /**
+   * Draft preview links (needs `auth`, `content` and `permalinks`): `POST
+   * /api/v1/content/:type/:id/preview-link` and the signed `/np/preview/:type/:id` page.
+   */
+  draftPreview?: { secret: string; ttlSeconds?: number; now?: () => number };
 }
 
 export function createApp(np: NodePress, database: DatabaseHandle, options: AppOptions = {}): Hono {
@@ -258,6 +269,16 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
 
   const currentSiteName = (): string =>
     options.siteName?.() ?? String(np.config.siteName ?? 'NodePress');
+
+  const previewOptions: DraftPreviewOptions | undefined =
+    options.draftPreview && options.content && options.permalinks
+      ? {
+          content: options.content.service,
+          types: options.content.types,
+          capabilities: options.content.capabilities,
+          ...options.draftPreview,
+        }
+      : undefined;
 
   const sessionAuth = options.auth ? createAuth(options.auth) : undefined;
   if (options.auth && sessionAuth) {
@@ -278,6 +299,7 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
         }),
       );
     }
+    if (previewOptions) app.route('/api/v1', createPreviewLinkRoutes(auth, previewOptions));
     if (options.content?.taxonomies) {
       app.route(
         '/api/v1/taxonomies',
@@ -683,6 +705,41 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
 </html>`;
     return c.html(await np.hooks.applyFilters('render:html', html, { path: c.req.path }));
   });
+
+  // A draft or scheduled item on the real front end, for a holder of a signed link. Anything
+  // wrong with the link falls through to the normal 404 below.
+  if (previewOptions && permalinks) {
+    app.get('/np/preview/:type/:id', async (c, next) => {
+      const item = await resolvePreview(
+        previewOptions,
+        c.req.param('type'),
+        c.req.param('id'),
+        c.req.query('token'),
+      );
+      if (!item) return next();
+      applyPreviewHeaders(c);
+      const siteName = currentSiteName();
+      const themed = await renderThemed({ kind: 'content', content: item }, c.req.path, siteName, 200, c.req.url);
+      if (themed !== undefined) {
+        return c.html(await np.hooks.applyFilters('render:html', themed, { path: c.req.path }));
+      }
+      return c.html(
+        `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>${escapeHtml(item.title)} | ${escapeHtml(siteName)}</title>
+  </head>
+  <body>
+    <h1>${escapeHtml(item.title)}</h1>
+    ${item.excerpt ? `<p>${escapeHtml(item.excerpt)}</p>` : ''}
+  </body>
+</html>`,
+      );
+    });
+  }
 
   if (permalinks) {
     // Registered last so every API and system route above wins.

@@ -3,8 +3,8 @@ import type { MiddlewareHandler } from 'hono';
 
 /** Content types worth keeping: pages, the sitemap and the feed. */
 const CACHEABLE = /^(?:text\/html|application\/xml|application\/rss\+xml)\b/i;
-/** Paths that are never cached: the API, the admin app and theme files (which have their own caching). */
-const SKIPPED_PREFIXES = ['/api', '/admin', '/themes'];
+/** Paths that are never cached: the API, the admin app, theme files (own caching) and draft previews. */
+const SKIPPED_PREFIXES = ['/api', '/admin', '/themes', '/np/preview'];
 
 function skippedPath(path: string): boolean {
   return SKIPPED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
