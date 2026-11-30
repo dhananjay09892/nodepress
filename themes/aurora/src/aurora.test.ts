@@ -326,7 +326,9 @@ describe('Aurora search', () => {
 
   it('has an accessible search form in the header that works without script', async () => {
     const html = await render(Single({ ...base, content: post('Hello') }));
-    expect(html).toContain('<form class="np-aurora-search" role="search" action="/search" method="get">');
+    expect(html).toContain(
+      '<form class="np-aurora-search" role="search" action="/search" method="get">',
+    );
     expect(html).toContain('<label class="np-aurora-visually-hidden" for="np-aurora-search-q">');
     expect(html).toContain('id="np-aurora-search-q" type="search" name="q"');
     expect(html).toContain('<button type="submit">Search</button>');
@@ -353,7 +355,11 @@ describe('Aurora search', () => {
 
   it('shows a no-results message', async () => {
     const html = await render(
-      Search({ ...base, path: '/search', search: found('nothing', { total: 0, pages: 0, results: [] }) }),
+      Search({
+        ...base,
+        path: '/search',
+        search: found('nothing', { total: 0, pages: 0, results: [] }),
+      }),
     );
     expect(html).toContain('No results found for “nothing”.');
     expect(html).toContain('role="status"');
@@ -374,7 +380,12 @@ describe('Aurora search', () => {
       Search({
         ...base,
         path: '/search',
-        search: found('hit', { page: 2, pages: 3, prevUrl: '/search?q=hit', nextUrl: '/search?q=hit&page=3' }),
+        search: found('hit', {
+          page: 2,
+          pages: 3,
+          prevUrl: '/search?q=hit',
+          nextUrl: '/search?q=hit&page=3',
+        }),
       }),
     );
     expect(html).toContain('(page 2 of 3)');
@@ -389,7 +400,11 @@ describe('Aurora search', () => {
   });
 
   it('draws the noindex tag the server sets in the meta', async () => {
-    const meta = { description: 'd', robots: 'noindex, follow', og: { title: 't', description: 'd', type: 'website' as const, siteName: 'S' } };
+    const meta = {
+      description: 'd',
+      robots: 'noindex, follow',
+      og: { title: 't', description: 'd', type: 'website' as const, siteName: 'S' },
+    };
     const html = await render(Search({ ...base, path: '/search', meta, search: found('hit') }));
     expect(html).toContain('name="robots" content="noindex, follow"');
   });

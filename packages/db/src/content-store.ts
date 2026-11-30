@@ -134,9 +134,7 @@ function build(
     if (filter.type !== undefined) conditions.push(eq(content.type, filter.type));
     if (filter.types !== undefined) {
       // An empty list matches nothing rather than everything.
-      conditions.push(
-        filter.types.length > 0 ? inArray(content.type, filter.types) : sql`1 = 0`,
-      );
+      conditions.push(filter.types.length > 0 ? inArray(content.type, filter.types) : sql`1 = 0`);
     }
     if (filter.statuses && filter.statuses.length > 0) {
       conditions.push(inArray(content.status, filter.statuses as sqliteSchema.ContentStatus[]));

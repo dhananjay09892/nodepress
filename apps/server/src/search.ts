@@ -198,9 +198,7 @@ export async function runSearch(options: RunSearchOptions): Promise<SearchPageDa
   const filtered = await hooks.applyFilters('search:query', initial, {
     path: options.path ?? '/search',
   });
-  const query = validQuery(filtered)
-    ? { ...filtered, q: cleanQuery(filtered.q) }
-    : initial;
+  const query = validQuery(filtered) ? { ...filtered, q: cleanQuery(filtered.q) } : initial;
 
   let outcome: SearchOutcome = { items: [], total: 0 };
   if (query.q !== '' && query.types.length > 0) {
@@ -255,8 +253,7 @@ export function searchClientKey(c: Context, trustProxy: boolean): string {
     if (forwarded) return forwarded;
   }
   const env = c.env as unknown as
-    | { incoming?: { socket?: { remoteAddress?: string } } }
-    | undefined;
+    { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
   return env?.incoming?.socket?.remoteAddress ?? 'unknown';
 }
 

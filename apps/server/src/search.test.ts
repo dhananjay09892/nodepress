@@ -167,7 +167,13 @@ describe('runSearch', () => {
           ? { total: 2, items: [...(value as { items: Content[] }).items, draft] }
           : value,
     } as never;
-    const data = await runSearch({ content: fake([item()]), hooks: filtering, urlFor, q: 'a', page: '1' });
+    const data = await runSearch({
+      content: fake([item()]),
+      hooks: filtering,
+      urlFor,
+      q: 'a',
+      page: '1',
+    });
     expect(data.results.map((r) => r.content.title)).toEqual(['A title']);
   });
 
@@ -184,9 +190,7 @@ describe('runSearch', () => {
   it('re-cleans a query changed by a filter and rejects odd type names', async () => {
     const long = {
       applyFilters: async (name: string, value: unknown) =>
-        name === 'search:query'
-          ? { ...(value as object), q: `  ${'z'.repeat(500)} ` }
-          : value,
+        name === 'search:query' ? { ...(value as object), q: `  ${'z'.repeat(500)} ` } : value,
     } as never;
     const content = fake([item()]);
     await runSearch({ content, hooks: long, urlFor, q: 'cat', page: '1' });

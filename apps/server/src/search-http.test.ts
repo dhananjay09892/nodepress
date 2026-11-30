@@ -190,7 +190,12 @@ describe('front-end search', () => {
     const app = build({ search: { content, perPage: 2 } });
     const one = await seen(app, '/search?q=fruit');
     expect(titles(one)).toEqual(['Item 5 fruit', 'Item 4 fruit']);
-    expect(one.search).toMatchObject({ total: 5, page: 1, pages: 3, nextUrl: '/search?q=fruit&page=2' });
+    expect(one.search).toMatchObject({
+      total: 5,
+      page: 1,
+      pages: 3,
+      nextUrl: '/search?q=fruit&page=2',
+    });
     expect(one.search.prevUrl).toBeUndefined();
     const two = await seen(app, '/search?q=fruit&page=2');
     expect(titles(two)).toEqual(['Item 3 fruit', 'Item 2 fruit']);
@@ -217,7 +222,9 @@ describe('front-end search', () => {
   it('caps the query length and cleans whitespace', async () => {
     const result = await seen(build(), `/search?q=${'a'.repeat(500)}`);
     expect(result.search.query).toHaveLength(100);
-    expect((await seen(build(), '/search?q=%20big%0A%09%20%20cat%20')).search.query).toBe('big cat');
+    expect((await seen(build(), '/search?q=%20big%0A%09%20%20cat%20')).search.query).toBe(
+      'big cat',
+    );
   });
 
   it('is marked noindex in the meta tags and headers, without a canonical address', async () => {
