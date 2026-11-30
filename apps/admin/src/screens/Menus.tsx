@@ -127,7 +127,7 @@ function ItemRow(props: {
             onChange(moveItem(items, path, 'up'));
             keepFocus(name, 'up');
           }}
-          aria-label={`Move ${name} up`}
+          aria-label={`Move up ${name}`}
         >
           Move up
         </button>
@@ -140,7 +140,7 @@ function ItemRow(props: {
             onChange(moveItem(items, path, 'down'));
             keepFocus(name, 'down');
           }}
-          aria-label={`Move ${name} down`}
+          aria-label={`Move down ${name}`}
         >
           Move down
         </button>

@@ -28,6 +28,7 @@ Everything else the run checked passed: names and labels of form fields, color c
 - The editor no longer uses `window.prompt`. Links, images (address and alt text), embeds and buttons use one labelled dialog built on the native `<dialog>` element: focus moves into it, Escape closes it, focus returns to the toolbar button, and an invalid or missing value is explained next to the field (`role="alert"`, `aria-invalid`). Link addresses must be http(s), mailto, tel, a path or an anchor, so `javascript:` is refused; embeds take http(s) only (`packages/editor/src/react/dialog-fields.ts`, unit tested).
 - Media library: the delete confirmation takes focus, Cancel gives it back, and after a delete focus moves to the page heading instead of being lost.
 - Menu tree: after moving, indenting or outdenting a link, focus stays on that link's controls even when the pressed button becomes disabled.
+- The "Move up" and "Move down" buttons of the menu tree and the widget lists were named "Move X up", which does not contain their visible text (`label-content-name-mismatch`, found by axe in the first CI run of this task). They are now "Move up X" and "Move down X".
 - Keyboard-only tests (`e2e/a11y-keyboard.spec.ts`): both editor dialogs (with axe on the open dialog), the media library from selecting a file to deleting it, and the menu tree.
 
 ## What is not covered yet

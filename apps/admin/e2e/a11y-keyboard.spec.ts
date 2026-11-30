@@ -148,10 +148,10 @@ test('menu tree: arrange links with the keyboard and keep focus in the link', as
   await page.getByRole('button', { name: `Outdent ${second}` }).focus();
   await page.keyboard.press('Space');
   await expect.poll(focusedName).toMatch(new RegExp(second));
-  const up = page.getByRole('button', { name: `Move ${second} up` });
+  const up = page.getByRole('button', { name: `Move up ${second}` });
   await up.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: `Move ${second} up` })).toBeDisabled();
+  await expect(page.getByRole('button', { name: `Move up ${second}` })).toBeDisabled();
   await expect.poll(focusedName).toMatch(new RegExp(second));
 
   await expectNoSeriousViolations(page, 'menu tree');
