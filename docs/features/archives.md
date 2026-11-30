@@ -16,7 +16,7 @@ Enabled by the `archives` option of `createApp` (needs `permalinks`; `main.ts` t
 - An unknown category, tag or author, or a page past the last one, is the normal 404 page. An unknown term of a custom taxonomy falls through to the content resolver, so a page at the same path still works.
 - A known term with no published items is a 200 page that says there is nothing yet.
 - An author is addressed by id or by the slug of the display name (`Ada Lovelace` is `/author/ada-lovelace`). Two people with the same name, or a name with no letters or digits, are addressed by id only.
-- A term archive looks at the newest 1000 items of the term (`ARCHIVE_MAX_ITEMS`); store-level paging is follow-up N91.
+- A term archive looks at the newest 1000 items of the term (`ARCHIVE_MAX_ITEMS`); store-level paging is follow-up N101.
 
 ## Author archives and privacy
 
