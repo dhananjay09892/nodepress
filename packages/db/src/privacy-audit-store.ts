@@ -6,7 +6,7 @@ import * as sqliteSchema from './schema.js';
 /** A row of the `privacy_audit_log` table, the same on both dialects. */
 export interface PrivacyAuditRow {
   id: number;
-  action: string;
+  action: 'export' | 'erase' | 'retention';
   actorId: number | null;
   subjectHash: string | null;
   counts: Record<string, number>;

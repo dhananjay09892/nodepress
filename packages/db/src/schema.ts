@@ -170,7 +170,7 @@ export const privacyAuditLog = sqliteTable(
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     /** `export`, `erase` or `retention`. */
-    action: text('action').notNull(),
+    action: text('action').$type<'export' | 'erase' | 'retention'>().notNull(),
     /** The administrator who ran it; empty for the scheduled retention job. */
     actorId: integer('actor_id').references(() => users.id, { onDelete: 'set null' }),
     /** SHA-256 of the lower-cased email address. */
