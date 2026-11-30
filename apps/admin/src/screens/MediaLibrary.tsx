@@ -51,6 +51,15 @@ function Details({
   const queryClient = useQueryClient();
   const [alt, setAlt] = useState(item.alt);
   const [confirming, setConfirming] = useState(false);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+
+  // The "Delete permanently" button is replaced by the confirmation buttons, so keyboard focus
+  // would be lost: the confirmation takes focus (autoFocus below) and cancelling gives it back.
+  useEffect(() => {
+    if (!confirming && wasConfirming.current) deleteButton.current?.focus();
+    wasConfirming.current = confirming;
+  }, [confirming]);
 
   // Switching to another file resets the form.
   useEffect(() => {
@@ -133,6 +142,7 @@ function Details({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              autoFocus
               className="rounded bg-red-700 px-3 py-1.5 text-sm text-white hover:bg-red-800 disabled:opacity-50"
               disabled={remove.isPending}
               onClick={() => remove.mutate()}
@@ -144,7 +154,12 @@ function Details({
             </button>
           </div>
         ) : (
-          <button type="button" className={buttonClass} onClick={() => setConfirming(true)}>
+          <button
+            ref={deleteButton}
+            type="button"
+            className={buttonClass}
+            onClick={() => setConfirming(true)}
+          >
             Delete permanently
           </button>
         )}
@@ -156,6 +171,7 @@ function Details({
 export function MediaLibrary() {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [view, setView] = useState<View>('grid');
   const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -203,7 +219,9 @@ export function MediaLibrary() {
 
   return (
     <section>
-      <h1 className="text-2xl font-semibold text-slate-900">Media</h1>
+      <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold text-slate-900">
+        Media
+      </h1>
 
       <div
         data-testid="dropzone"
@@ -358,7 +376,15 @@ export function MediaLibrary() {
         </div>
 
         {selected && (
-          <Details item={selected} onDeleted={() => setSelectedId(null)} onMessage={setMessage} />
+          <Details
+            item={selected}
+            onDeleted={() => {
+              setSelectedId(null);
+              // The details panel is gone, so move focus to the page heading instead of losing it.
+              heading.current?.focus();
+            }}
+            onMessage={setMessage}
+          />
         )}
       </div>
     </section>

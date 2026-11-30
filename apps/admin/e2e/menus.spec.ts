@@ -39,7 +39,7 @@ test('create a menu with a nested link, assign it to a location and see it on th
   // Keyboard-operable arranging: the second link goes under the first.
   await page.getByRole('button', { name: `Indent ${child} under the link above` }).click();
   await expect(page.getByRole('button', { name: `Outdent ${child}` })).toBeEnabled();
-  await expect(page.getByRole('button', { name: `Move ${parent} up` })).toBeDisabled();
+  await expect(page.getByRole('button', { name: `Move up ${parent}` })).toBeDisabled();
 
   // A bad address is refused before anything is saved.
   await page.getByLabel('Link label').fill('Bad');

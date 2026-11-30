@@ -192,7 +192,7 @@ function AreaEditor(props: {
                     className={smallButtonClass}
                     disabled={!canMove(list, index, 'up')}
                     onClick={() => setList(moveWidget(list, index, 'up'))}
-                    aria-label={`Move ${name} up`}
+                    aria-label={`Move up ${name}`}
                   >
                     Move up
                   </button>
@@ -201,7 +201,7 @@ function AreaEditor(props: {
                     className={smallButtonClass}
                     disabled={!canMove(list, index, 'down')}
                     onClick={() => setList(moveWidget(list, index, 'down'))}
-                    aria-label={`Move ${name} down`}
+                    aria-label={`Move down ${name}`}
                   >
                     Move down
                   </button>

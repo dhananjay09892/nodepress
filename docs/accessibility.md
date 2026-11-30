@@ -23,17 +23,19 @@ Everything else the run checked passed: names and labels of form fields, color c
 - More axe states: the web installer, the posts list with content, the edit screen of a saved post, the new post form with a validation error and the editor with text selected.
 - Keyboard tests for the skip link and for the focus indicator.
 
-## What is not covered yet (still to do, tracked as N79)
+## Added in N79 (dialogs, media library, menu tree)
 
-Not tested yet:
+- The editor no longer uses `window.prompt`. Links, images (address and alt text), embeds and buttons use one labelled dialog built on the native `<dialog>` element: focus moves into it, Escape closes it, focus returns to the toolbar button, and an invalid or missing value is explained next to the field (`role="alert"`, `aria-invalid`). Link addresses must be http(s), mailto, tel, a path or an anchor, so `javascript:` is refused; embeds take http(s) only (`packages/editor/src/react/dialog-fields.ts`, unit tested).
+- Media library: the delete confirmation takes focus, Cancel gives it back, and after a delete focus moves to the page heading instead of being lost.
+- Menu tree: after moving, indenting or outdenting a link, focus stays on that link's controls even when the pressed button becomes disabled.
+- The "Move up" and "Move down" buttons of the menu tree and the widget lists were named "Move X up", which does not contain their visible text (`label-content-name-mismatch`, found by axe in the first CI run of this task). They are now "Move up X" and "Move down X".
+- Keyboard-only tests (`e2e/a11y-keyboard.spec.ts`): both editor dialogs (with axe on the open dialog), the media library from selecting a file to deleting it, and the menu tree.
 
-- Dialogs and confirmation prompts (delete confirmations, the link prompt in the editor uses `window.prompt`).
-- Reading order inside the editor with a screen reader.
-- Keyboard operation of the media grid (selecting, deleting) and of the menu tree (the move up/down/indent buttons exist; a keyboard test does not).
-- Focus order after navigation, saving and deleting, and whether status messages ("Saved", import progress) are announced: needs manual checks with a screen reader.
+## What is not covered yet
+
+- Reading order and announcements with a real screen reader (the status messages use `role="status"` and `role="alert"`, which axe and the tests check for, but nobody has listened to them).
+- Focus order after saving a post and after navigating between screens.
 - Moderate and minor findings from newer axe rules (`best-practice` tag) are not part of the run.
-
-These are task N79 in `docs/QUEUE.md`.
 
 ## Aurora (the default theme)
 
