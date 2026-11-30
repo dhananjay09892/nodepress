@@ -257,6 +257,7 @@ Timeline assumes 1–2 developers part-time; adjust as the team grows.
 
 - [x] Theme loader + template hierarchy
 - [x] Default theme **Aurora** (blog + business layouts, responsive, accessible)
+- [x] Category, tag, custom taxonomy and author archives — routes, template hierarchy, meta, sitemap and Aurora links done (N81); store-level paging and the admin switch are in N91
 - [x] Menus & widgets/sidebar areas — menu service, API, theme menu locations and Aurora menus done (N24); admin Menus screen done (N51); widget service, API, plugin `registerWidget()` and Aurora sidebar done (N52); admin Widgets screen done (N53)
 - [x] Customizer with live preview
 - [x] Page cache + SEO basics (meta, sitemap, RSS, Open Graph) — page cache, sitemap and RSS (N26); meta and Open Graph tags (N54)

@@ -394,6 +394,18 @@ const app = createApp(np, database, {
     siteUrl: process.env.SITE_URL,
   },
   permalinks,
+  // Category, tag, custom taxonomy and author archives (author ones can be switched off by the
+  // `author_archives` setting); also listed in the sitemap.
+  archives: {
+    content,
+    taxonomies,
+    users,
+    authorArchives: async () => (await options.get('author_archives', true)) !== false,
+    perPage: async () => {
+      const value = await options.get('posts_per_page', 10);
+      return typeof value === 'number' ? value : 10;
+    },
+  },
   themes: {
     service: themes,
     // Saved customizer values win over THEME_SETTINGS, which only sets starting values.

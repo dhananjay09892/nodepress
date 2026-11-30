@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { ArchivePageData, AuthorLink, TermLink } from './archives.js';
 import type { Content } from './content.js';
 import type { MenuItem } from './menus.js';
 import type { HookRegistry } from './hooks.js';
@@ -244,6 +245,8 @@ export async function discoverThemes(root: string): Promise<ThemeDiscovery> {
 export type TemplateTarget =
   | { kind: 'single'; type: string; slug: string }
   | { kind: 'archive'; type: string }
+  | { kind: 'taxonomy'; taxonomy: string }
+  | { kind: 'author' }
   | { kind: 'front' }
   | { kind: 'not_found' };
 
@@ -253,6 +256,8 @@ export type TemplateTarget =
  * - a `page`: `page-{slug}` → `page` → `single` → `index`
  * - other content: `single-{type}` → `single` → `index` (`single-product` → `single` → `index`)
  * - archive of a type: `archive-{type}` → `archive` → `index`
+ * - term archive: `taxonomy-{name}` → `taxonomy` → `archive` → `index`
+ * - author archive: `author` → `archive` → `index`
  * - front page: `front` → `index`; not found: `404` → `index`
  *
  * Names that are not valid template names (odd characters in a type or slug) are left out.
@@ -268,6 +273,12 @@ export function templateHierarchy(target: TemplateTarget): string[] {
       break;
     case 'archive':
       names = [`archive-${target.type}`, 'archive', 'index'];
+      break;
+    case 'taxonomy':
+      names = [`taxonomy-${target.taxonomy}`, 'taxonomy', 'archive', 'index'];
+      break;
+    case 'author':
+      names = ['author', 'archive', 'index'];
       break;
     case 'front':
       names = ['front', 'index'];
@@ -343,6 +354,12 @@ export interface TemplateProps {
   meta?: MetaTags;
   /** Latest published posts with their URLs; set on the front page. */
   posts?: Array<{ content: Content; url: string }>;
+  /** The items of a category, tag, custom taxonomy or author archive; set on those pages. */
+  archive?: ArchivePageData;
+  /** The terms (categories, tags, ...) of the content being shown, with links to their archives. */
+  terms?: TermLink[];
+  /** The author of the content being shown (display name only); `url` is set when author archives are on. */
+  author?: AuthorLink;
   /**
    * The menu assigned to each of the theme's menu locations (`theme.json` `menus`), as a tree.
    * Locations with no menu assigned are left out.

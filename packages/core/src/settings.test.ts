@@ -49,6 +49,7 @@ describe('SettingsService', () => {
       discourage_search_engines: true,
       permalink_structure: '/:year/:month/:slug',
       api_public_read: true,
+      author_archives: false,
     });
     expect(all).toEqual({
       site_title: 'My Site',
@@ -59,6 +60,7 @@ describe('SettingsService', () => {
       discourage_search_engines: true,
       permalink_structure: '/:year/:month/:slug',
       api_public_read: true,
+      author_archives: false,
     });
     expect(await options.get('permalink_structure')).toBe('/:year/:month/:slug');
     expect(await options.get('api_public_read')).toBe(true);
@@ -101,6 +103,7 @@ describe('SettingsService', () => {
     ['posts_per_page', '10'],
     ['discourage_search_engines', 'yes'],
     ['api_public_read', 1],
+    ['author_archives', 'no'],
     ['permalink_structure', ''],
     ['permalink_structure', 'no-leading-slash'],
     ['permalink_structure', '/:unknown'],

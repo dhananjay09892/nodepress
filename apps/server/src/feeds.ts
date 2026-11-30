@@ -13,6 +13,8 @@ export interface FeedRoutesOptions {
   tagline?: () => string | Promise<string>;
   /** The public address of the site (for example `https://example.com`). Without it the request's own origin is used. */
   siteUrl?: string | undefined;
+  /** Paths of term and author archives that have content, listed in the sitemap after the front page. */
+  archivePaths?: () => Promise<string[]>;
 }
 
 /** Escape text for XML (elements and attributes). Control characters XML cannot hold are removed. */
@@ -69,6 +71,11 @@ export function createFeedRoutes(options: FeedRoutesOptions): Hono {
   routes.get('/sitemap.xml', async (c) => {
     const base = origin(c.req.url);
     const entries: string[] = [`<url><loc>${xmlEscape(`${base}/`)}</loc></url>`];
+    if (options.archivePaths) {
+      // Archives are optional extras: a failure here leaves them out, never the whole sitemap.
+      const paths = await options.archivePaths().catch(() => [] as string[]);
+      for (const path of paths) entries.push(`<url><loc>${xmlEscape(`${base}${path}`)}</loc></url>`);
+    }
     for (const type of ['page', 'post']) {
       for (const item of await allPublished(options.content, type)) {
         const loc = `${base}${await options.permalinks.pathFor(item)}`;
