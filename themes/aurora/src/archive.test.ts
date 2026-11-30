@@ -13,7 +13,7 @@ async function render(node: unknown): Promise<string> {
   return String(await (node as { toString(): string | Promise<string> }).toString());
 }
 
-const data = (extra: Partial<ArchivePageData> = {}): ArchivePageData => ({
+const defaults: ArchivePageData = {
   kind: 'taxonomy',
   taxonomy: 'category',
   taxonomyLabel: 'Categories',
@@ -24,8 +24,19 @@ const data = (extra: Partial<ArchivePageData> = {}): ArchivePageData => ({
   pages: 2,
   posts: [{ content: post('First'), url: '/blog/first' }],
   nextUrl: '/category/news/page/2',
-  ...extra,
-});
+};
+
+type DataOverrides = { [K in keyof ArchivePageData]?: ArchivePageData[K] | undefined };
+
+// `undefined` in an override removes the key (the project uses exactOptionalPropertyTypes).
+const data = (extra: DataOverrides = {}): ArchivePageData => {
+  const merged: Record<string, unknown> = {
+    ...defaults,
+    ...extra,
+  };
+  for (const key of Object.keys(merged)) if (merged[key] === undefined) delete merged[key];
+  return merged as unknown as ArchivePageData;
+};
 
 describe('Aurora archive template', () => {
   it('draws the term, its posts and paging inside the page frame, escaping text', async () => {
