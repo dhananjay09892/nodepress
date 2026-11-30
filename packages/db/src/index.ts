@@ -8,6 +8,12 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { DEFAULT_DATABASE_URL, detectDialect, migrationsSubdir, type Dialect } from './dialect.js';
+import {
+  countShippedMigrations,
+  firstCount,
+  makeMigrationStatus,
+  type MigrationStatus,
+} from './migration-status.js';
 import * as pgSchema from './schema.pg.js';
 import * as schema from './schema.js';
 
@@ -63,6 +69,28 @@ export type DatabaseHandle = SqliteDatabaseHandle | PostgresDatabaseHandle;
 /** Absolute path of the migrations folder for a dialect. */
 export function migrationsFolder(dialect: Dialect): string {
   return fileURLToPath(new URL(`../${migrationsSubdir(dialect)}`, import.meta.url));
+}
+
+export {
+  countShippedMigrations,
+  makeMigrationStatus,
+  type MigrationStatus,
+} from './migration-status.js';
+
+/** How many migrations this version ships and how many the database has applied. */
+export async function migrationStatus(handle: DatabaseHandle): Promise<MigrationStatus> {
+  const total = countShippedMigrations(migrationsFolder(handle.dialect));
+  let applied = 0;
+  try {
+    applied = firstCount(
+      handle.dialect === 'postgres'
+        ? await handle.db.execute(sql`select count(*)::int as n from drizzle.__drizzle_migrations`)
+        : await handle.db.run(sql`select count(*) as n from __drizzle_migrations`),
+    );
+  } catch {
+    // No migrations table yet: nothing has been applied.
+  }
+  return makeMigrationStatus(total, applied);
 }
 
 function assertMigrations(dialect: Dialect): string {
