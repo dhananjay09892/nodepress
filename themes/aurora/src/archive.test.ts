@@ -48,7 +48,9 @@ describe('Aurora archive template', () => {
       Archive({ ...base, archive: data({ page: 2, prevUrl: '/category/news' }) }),
     );
     expect(second).toContain('<a href="/category/news" rel="prev">');
-    const single = await render(Archive({ ...base, archive: data({ pages: 1, nextUrl: undefined }) }));
+    const single = await render(
+      Archive({ ...base, archive: data({ pages: 1, nextUrl: undefined }) }),
+    );
     expect(single).not.toContain('np-aurora-pager');
   });
 

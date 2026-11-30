@@ -74,7 +74,8 @@ export function createFeedRoutes(options: FeedRoutesOptions): Hono {
     if (options.archivePaths) {
       // Archives are optional extras: a failure here leaves them out, never the whole sitemap.
       const paths = await options.archivePaths().catch(() => [] as string[]);
-      for (const path of paths) entries.push(`<url><loc>${xmlEscape(`${base}${path}`)}</loc></url>`);
+      for (const path of paths)
+        entries.push(`<url><loc>${xmlEscape(`${base}${path}`)}</loc></url>`);
     }
     for (const type of ['page', 'post']) {
       for (const item of await allPublished(options.content, type)) {

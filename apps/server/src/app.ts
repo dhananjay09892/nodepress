@@ -39,7 +39,12 @@ import { createRedirectsRoutes, type RedirectsRoutesOptions } from './redirects-
 import { createPluginRouteDispatcher, type PluginRoutesApiOptions } from './plugin-routes-api.js';
 import { createPluginRoutes, type PluginRoutesOptions } from './plugins-api.js';
 import { createWidgetsRoutes } from './widgets-api.js';
-import { archiveMeta, builtinArchivePage, createArchives, type ArchivesOptions } from './archives.js';
+import {
+  archiveMeta,
+  builtinArchivePage,
+  createArchives,
+  type ArchivesOptions,
+} from './archives.js';
 import { buildMeta, filterMeta } from './meta.js';
 import { cleanSiteUrl, createFeedRoutes, type FeedRoutesOptions } from './feeds.js';
 import type { Installer } from './installer.js';
@@ -647,12 +652,10 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
         requestUrl,
         tagline,
         archive?.data,
-      ).catch(
-        (error: unknown) => {
-          np.logger.warn(`Meta tags could not be built for ${path}: ${String(error)}`);
-          return undefined;
-        },
-      );
+      ).catch((error: unknown) => {
+        np.logger.warn(`Meta tags could not be built for ${path}: ${String(error)}`);
+        return undefined;
+      });
       return await renderTemplate(template.component, {
         siteName,
         path,

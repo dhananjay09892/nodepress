@@ -131,8 +131,7 @@ export function createArchives(options: ArchivesOptions): Archives {
   }
 
   const authorPath = (slug: string) => `/author/${encodeURIComponent(slug)}`;
-  const termPath = (taxonomy: string, slug: string) =>
-    `/${taxonomy}/${encodeURIComponent(slug)}`;
+  const termPath = (taxonomy: string, slug: string) => `/${taxonomy}/${encodeURIComponent(slug)}`;
 
   async function withUrls(items: Content[]): Promise<Array<{ content: Content; url: string }>> {
     return Promise.all(

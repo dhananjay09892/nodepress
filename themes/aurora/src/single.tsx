@@ -15,7 +15,11 @@ export default function Single(page: TemplateProps) {
           {page.author ? (
             <p class="np-aurora-byline">
               By{' '}
-              {page.author.url ? <a href={page.author.url}>{page.author.name}</a> : page.author.name}
+              {page.author.url ? (
+                <a href={page.author.url}>{page.author.name}</a>
+              ) : (
+                page.author.name
+              )}
             </p>
           ) : null}
           {page.terms && page.terms.length > 0 ? (

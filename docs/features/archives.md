@@ -4,12 +4,12 @@ Enabled by the `archives` option of `createApp` (needs `permalinks`; `main.ts` t
 
 ## Routes
 
-| Path                              | Shows                                               |
-| --------------------------------- | --------------------------------------------------- |
-| `/category/:slug`, `/tag/:slug`   | published items with that term, newest first        |
-| `/<taxonomy>/:slug`               | the same for a registered custom taxonomy           |
-| `/author/:id-or-name`             | published posts of one author, newest first         |
-| any of these plus `/page/N`       | page N (`posts_per_page` items per page, default 10) |
+| Path                            | Shows                                                |
+| ------------------------------- | ---------------------------------------------------- |
+| `/category/:slug`, `/tag/:slug` | published items with that term, newest first         |
+| `/<taxonomy>/:slug`             | the same for a registered custom taxonomy            |
+| `/author/:id-or-name`           | published posts of one author, newest first          |
+| any of these plus `/page/N`     | page N (`posts_per_page` items per page, default 10) |
 
 - A category includes items filed under its child categories.
 - Only `published` items are listed. Drafts, scheduled, private and trashed items never appear.

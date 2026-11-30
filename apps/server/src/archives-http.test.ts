@@ -172,7 +172,10 @@ describe('term archives over HTTP', () => {
   });
 
   it('serves custom taxonomies at /<taxonomy>/:slug and falls through for unknown terms', async () => {
-    await template('taxonomy', `export default (p) => 'tax ' + p.archive.taxonomy + ' ' + p.archive.title;`);
+    await template(
+      'taxonomy',
+      `export default (p) => 'tax ' + p.archive.taxonomy + ' ' + p.archive.title;`,
+    );
     await activate();
     const jazz = await taxonomies.createTerm({ taxonomy: 'genre', name: 'Jazz' });
     const item = await post('Blue');
@@ -185,7 +188,8 @@ describe('term archives over HTTP', () => {
     await template('index', `export default () => 'INDEX';`);
     await activate();
     await taxonomies.createTerm({ taxonomy: 'category', name: 'News' });
-    const get = async () => (await (await app.request(`${BASE}/category/news`)).text()).slice(0, 40);
+    const get = async () =>
+      (await (await app.request(`${BASE}/category/news`)).text()).slice(0, 40);
     expect(await get()).toContain('INDEX');
 
     await template('archive', `export default () => 'ARCHIVE';`);

@@ -38,7 +38,14 @@ function user(id: number, displayName: string): User {
 }
 
 const terms: Term[] = [
-  { id: 1, taxonomy: 'category', name: 'News', slug: 'news', description: 'All the news', parentId: null },
+  {
+    id: 1,
+    taxonomy: 'category',
+    name: 'News',
+    slug: 'news',
+    description: 'All the news',
+    parentId: null,
+  },
   { id: 2, taxonomy: 'category', name: 'Empty', slug: 'empty', description: null, parentId: null },
   { id: 3, taxonomy: 'tag', name: 'Fun & Games', slug: 'fun', description: null, parentId: null },
   { id: 4, taxonomy: 'genre', name: 'Jazz', slug: 'jazz', description: null, parentId: null },
@@ -73,9 +80,21 @@ function world(overrides: Partial<World> = {}): World {
 
 function make(w: World): ReturnType<typeof createArchives> {
   const taxonomies = new Map([
-    ['category', { name: 'category', label: 'Categories', hierarchical: true, contentTypes: null, builtin: true }],
+    [
+      'category',
+      {
+        name: 'category',
+        label: 'Categories',
+        hierarchical: true,
+        contentTypes: null,
+        builtin: true,
+      },
+    ],
     ['tag', { name: 'tag', label: 'Tags', hierarchical: false, contentTypes: null, builtin: true }],
-    ['genre', { name: 'genre', label: 'Genres', hierarchical: false, contentTypes: null, builtin: false }],
+    [
+      'genre',
+      { name: 'genre', label: 'Genres', hierarchical: false, contentTypes: null, builtin: false },
+    ],
   ]);
   const options: ArchivesOptions = {
     content: {
@@ -122,8 +141,16 @@ function make(w: World): ReturnType<typeof createArchives> {
 
 describe('parseArchivePath', () => {
   it('reads term paths, paging and trailing slashes', () => {
-    expect(parseArchivePath('/category/news')).toEqual({ segment: 'category', slug: 'news', page: 1 });
-    expect(parseArchivePath('/category/news/')).toEqual({ segment: 'category', slug: 'news', page: 1 });
+    expect(parseArchivePath('/category/news')).toEqual({
+      segment: 'category',
+      slug: 'news',
+      page: 1,
+    });
+    expect(parseArchivePath('/category/news/')).toEqual({
+      segment: 'category',
+      slug: 'news',
+      page: 1,
+    });
     expect(parseArchivePath('/tag/a%20b/page/3')).toEqual({ segment: 'tag', slug: 'a b', page: 3 });
   });
 
@@ -246,9 +273,7 @@ describe('author archives', () => {
   });
 
   it('addresses people who share a name, or have no letters in it, by id', async () => {
-    const archives = make(
-      world({ users: [user(1, 'Sam'), user(2, 'Sam'), user(3, '你好')] }),
-    );
+    const archives = make(world({ users: [user(1, 'Sam'), user(2, 'Sam'), user(3, '你好')] }));
     expect((await archives.byline(item(1))).author?.url).toBe('/author/1');
     expect((await archives.resolve('/author/sam')).kind).toBe('not_found');
     expect((await archives.resolve('/author/2')).kind).toBe('archive');
@@ -273,7 +298,13 @@ describe('byline', () => {
   it('gives term links and the author link of an item', async () => {
     const byline = await make(world()).byline(item(2));
     expect(byline.terms).toEqual([
-      { taxonomy: 'category', taxonomyLabel: 'Categories', name: 'News', slug: 'news', url: '/category/news' },
+      {
+        taxonomy: 'category',
+        taxonomyLabel: 'Categories',
+        name: 'News',
+        slug: 'news',
+        url: '/category/news',
+      },
       { taxonomy: 'tag', taxonomyLabel: 'Tags', name: 'Fun & Games', slug: 'fun', url: '/tag/fun' },
     ]);
     expect(byline.author).toEqual({ id: 1, name: 'Ada Lovelace', url: '/author/ada-lovelace' });
