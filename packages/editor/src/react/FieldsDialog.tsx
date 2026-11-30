@@ -1,5 +1,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { cleanValues, validateFields, type DialogField, type DialogValues } from './dialog-fields.js';
+import {
+  cleanValues,
+  validateFields,
+  type DialogField,
+  type DialogValues,
+} from './dialog-fields.js';
 
 export interface DialogSpec {
   title: string;
@@ -101,7 +106,10 @@ export function FieldsDialog({ spec, onClose }: { spec: DialogSpec; onClose: () 
           <button type="button" className={buttonClass} onClick={() => ref.current?.close()}>
             Cancel
           </button>
-          <button type="submit" className={`${buttonClass} bg-slate-900 text-white hover:bg-slate-800`}>
+          <button
+            type="submit"
+            className={`${buttonClass} bg-slate-900 text-white hover:bg-slate-800`}
+          >
             {spec.submitLabel}
           </button>
         </div>

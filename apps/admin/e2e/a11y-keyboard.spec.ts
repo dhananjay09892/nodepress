@@ -69,7 +69,9 @@ test.describe('editor dialogs', () => {
   });
 });
 
-test('media library: select, edit alt text and delete using only the keyboard', async ({ page }) => {
+test('media library: select, edit alt text and delete using only the keyboard', async ({
+  page,
+}) => {
   const name = `kb-${Date.now()}`;
   await signIn(page);
   await page.goto('/admin/media');

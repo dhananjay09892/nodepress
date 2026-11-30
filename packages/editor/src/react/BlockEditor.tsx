@@ -165,7 +165,8 @@ function Toolbar({ editor }: { editor: Editor }) {
             title: 'Embed a video or page',
             submitLabel: 'Insert',
             fields: [{ name: 'url', label: 'Address', kind: 'web', required: true }],
-            onSubmit: ({ url = '' }) => run().insertContent({ type: 'npEmbed', attrs: { url } }).run(),
+            onSubmit: ({ url = '' }) =>
+              run().insertContent({ type: 'npEmbed', attrs: { url } }).run(),
           })
         }
       />

@@ -6,19 +6,27 @@ const web: DialogField = { name: 'url', label: 'Embed address', kind: 'web', req
 const alt: DialogField = { name: 'alt', label: 'Alt text' };
 
 describe('validateField', () => {
-  it.each(['https://example.com/a', 'http://example.com', 'mailto:a@b.co', 'tel:+4912345', '/about', '#top'])(
-    'accepts the link %s',
-    (value) => {
-      expect(validateField(link, value)).toBeUndefined();
-    },
-  );
+  it.each([
+    'https://example.com/a',
+    'http://example.com',
+    'mailto:a@b.co',
+    'tel:+4912345',
+    '/about',
+    '#top',
+  ])('accepts the link %s', (value) => {
+    expect(validateField(link, value)).toBeUndefined();
+  });
 
-  it.each(['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', '//evil.example', 'example.com', 'ftp://x.y'])(
-    'refuses the link %s',
-    (value) => {
-      expect(validateField(link, value)).toMatch(/Link address must start with/);
-    },
-  );
+  it.each([
+    'javascript:alert(1)',
+    'JavaScript:alert(1)',
+    'data:text/html,x',
+    '//evil.example',
+    'example.com',
+    'ftp://x.y',
+  ])('refuses the link %s', (value) => {
+    expect(validateField(link, value)).toMatch(/Link address must start with/);
+  });
 
   it('lets an optional field stay empty and requires a required one', () => {
     expect(validateField(link, '   ')).toBeUndefined();
