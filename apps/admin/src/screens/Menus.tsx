@@ -43,6 +43,25 @@ const cardClass = 'rounded border border-slate-300 bg-white p-4';
 
 const pathKey = (path: ItemPath) => path.join('.');
 
+/**
+ * After a link is moved, indented or outdented, the button that was pressed may be disabled (the
+ * link reached the top, or the deepest level) or may have been re-created, and keyboard focus would
+ * fall back to the page. Put it back on the same action for the same link, or on the first
+ * button of that link that still works.
+ */
+function keepFocus(name: string, action: string) {
+  requestAnimationFrame(() => {
+    const group = [...document.querySelectorAll<HTMLElement>('[role="group"]')].find(
+      (el) => el.getAttribute('aria-label') === `Arrange ${name}`,
+    );
+    const buttons = [...(group?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+    const target =
+      buttons.find((b) => b.dataset['action'] === action && !b.disabled) ??
+      buttons.find((b) => !b.disabled);
+    target?.focus();
+  });
+}
+
 function useCsrf(): string {
   const queryClient = useQueryClient();
   const session = queryClient.getQueryData(sessionQuery.queryKey);
@@ -103,7 +122,11 @@ function ItemRow(props: {
           type="button"
           className={smallButtonClass}
           disabled={!canMoveUp(path)}
-          onClick={() => onChange(moveItem(items, path, 'up'))}
+          data-action="up"
+          onClick={() => {
+            onChange(moveItem(items, path, 'up'));
+            keepFocus(name, 'up');
+          }}
           aria-label={`Move ${name} up`}
         >
           Move up
@@ -112,7 +135,11 @@ function ItemRow(props: {
           type="button"
           className={smallButtonClass}
           disabled={!canMoveDown(items, path)}
-          onClick={() => onChange(moveItem(items, path, 'down'))}
+          data-action="down"
+          onClick={() => {
+            onChange(moveItem(items, path, 'down'));
+            keepFocus(name, 'down');
+          }}
           aria-label={`Move ${name} down`}
         >
           Move down
@@ -121,7 +148,11 @@ function ItemRow(props: {
           type="button"
           className={smallButtonClass}
           disabled={!canIndent(items, path)}
-          onClick={() => onChange(indentItem(items, path))}
+          data-action="indent"
+          onClick={() => {
+            onChange(indentItem(items, path));
+            keepFocus(name, 'indent');
+          }}
           aria-label={`Indent ${name} under the link above`}
         >
           Indent
@@ -130,7 +161,11 @@ function ItemRow(props: {
           type="button"
           className={smallButtonClass}
           disabled={!canOutdent(path)}
-          onClick={() => onChange(outdentItem(items, path))}
+          data-action="outdent"
+          onClick={() => {
+            onChange(outdentItem(items, path));
+            keepFocus(name, 'outdent');
+          }}
           aria-label={`Outdent ${name}`}
         >
           Outdent
