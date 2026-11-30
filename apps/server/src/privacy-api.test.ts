@@ -302,7 +302,12 @@ describe('audit log', () => {
     expect(text).not.toMatch(/author@example\.com|Message from|deploy script|Written by/i);
     const body = JSON.parse(text) as {
       total: number;
-      entries: Array<{ action: string; actorId: number; counts: Record<string, number>; createdAt: string }>;
+      entries: Array<{
+        action: string;
+        actorId: number;
+        counts: Record<string, number>;
+        createdAt: string;
+      }>;
     };
     expect(body.total).toBe(2);
     expect(body.entries.map((e) => e.action)).toEqual(['erase', 'export']);

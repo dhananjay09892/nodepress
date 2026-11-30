@@ -22,6 +22,13 @@
       "when": 1795180451163,
       "tag": "0002_conscious_captain_america",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796057554406,
+      "tag": "0003_spicy_taskmaster",
+      "breakpoints": true
     }
   ]
 }

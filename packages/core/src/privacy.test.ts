@@ -58,7 +58,9 @@ function setup(options: { lastAdmin?: boolean } = {}) {
     },
     content: {
       async listByAuthor() {
-        return [{ id: 3, type: 'post', status: 'published', title: 'Hi', slug: 'hi', createdAt: NOW }];
+        return [
+          { id: 3, type: 'post', status: 'published', title: 'Hi', slug: 'hi', createdAt: NOW },
+        ];
       },
       async detachAuthor(id) {
         calls.push(`detach ${id}`);

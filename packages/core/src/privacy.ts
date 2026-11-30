@@ -154,7 +154,12 @@ export interface PrivacyErasure {
 /** `contact_retention_days` as a positive whole number of days, or `null` when retention is off. */
 export function parseRetentionDays(value: unknown): number | null {
   if (value === undefined || value === null || value === 0 || value === '') return null;
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > MAX_RETENTION_DAYS) {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < 0 ||
+    value > MAX_RETENTION_DAYS
+  ) {
     throw new RangeError(
       `Use a whole number of days from 1 to ${MAX_RETENTION_DAYS}, or 0 to keep messages.`,
     );
