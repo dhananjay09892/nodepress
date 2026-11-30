@@ -1,13 +1,14 @@
 import type { TemplateProps } from '@nodepress/core';
 import { raw } from 'hono/html';
 import { PostDate } from './date.js';
+import { translatorFor } from './i18n.js';
 import { Layout } from './layout.js';
 
 type Post = NonNullable<TemplateProps['posts']>[number];
 
-function PostList(props: { posts: Post[]; cards: boolean }) {
+function PostList(props: { posts: Post[]; cards: boolean; empty: string }) {
   const { posts, cards } = props;
-  if (posts.length === 0) return <p>No posts yet.</p>;
+  if (posts.length === 0) return <p>{props.empty}</p>;
   return (
     <ul class={cards ? 'np-aurora-cards' : 'np-aurora-posts'}>
       {posts.map(({ content, url }) => (
@@ -30,6 +31,7 @@ function PostList(props: { posts: Post[]; cards: boolean }) {
  * posts) and a business page (hero with the tagline, then the latest news as cards).
  */
 export default function Front(page: TemplateProps) {
+  const { t } = translatorFor(page);
   const business = page.settings?.layout === 'business';
   const posts = page.posts ?? [];
   const intro = page.html ? <div class="np-aurora-prose">{raw(page.html)}</div> : null;
@@ -43,8 +45,8 @@ export default function Front(page: TemplateProps) {
             {intro}
           </section>
           <section aria-labelledby="np-aurora-news">
-            <h2 id="np-aurora-news">Latest news</h2>
-            <PostList posts={posts} cards />
+            <h2 id="np-aurora-news">{t('front.latestNews')}</h2>
+            <PostList posts={posts} cards empty={t('front.noPosts')} />
           </section>
         </>
       ) : (
@@ -53,8 +55,8 @@ export default function Front(page: TemplateProps) {
           {page.tagline ? <p class="np-aurora-lead">{page.tagline}</p> : null}
           {intro}
           <section aria-labelledby="np-aurora-latest">
-            <h2 id="np-aurora-latest">Latest posts</h2>
-            <PostList posts={posts} cards={false} />
+            <h2 id="np-aurora-latest">{t('front.latestPosts')}</h2>
+            <PostList posts={posts} cards={false} empty={t('front.noPosts')} />
           </section>
         </>
       )}

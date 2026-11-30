@@ -9,6 +9,8 @@ declare module './options.js' {
     tagline: string;
     /** IANA time zone name, e.g. `Europe/Berlin`. */
     timezone: string;
+    /** Language of the site and the default admin language, a BCP 47 tag such as `de`. */
+    locale: string;
     /** Id of the page shown at `/`, or `null` for the latest posts. */
     front_page_id: number | null;
     /** How many posts a list page shows. */
@@ -27,6 +29,7 @@ export interface Settings {
   site_title: string;
   tagline: string;
   timezone: string;
+  locale: string;
   front_page_id: number | null;
   posts_per_page: number;
   discourage_search_engines: boolean;
@@ -40,6 +43,7 @@ export const SETTING_DEFAULTS: Readonly<Settings> = {
   site_title: 'NodePress',
   tagline: '',
   timezone: 'UTC',
+  locale: 'en',
   front_page_id: null,
   posts_per_page: 10,
   discourage_search_engines: false,
@@ -107,6 +111,17 @@ function timezone(value: unknown): string {
     return new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone;
   } catch {
     throw new SettingValidationError('timezone', `"${value}" is not a known time zone`);
+  }
+}
+
+function locale(value: unknown): string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 35) {
+    throw new SettingValidationError('locale', 'locale must be a language tag such as "en" or "de"');
+  }
+  try {
+    return Intl.getCanonicalLocales(value)[0]!;
+  } catch {
+    throw new SettingValidationError('locale', `"${value}" is not a valid language tag`);
   }
 }
 
@@ -187,6 +202,8 @@ export class SettingsService {
         return text(key, value, 0, MAX_TAGLINE_LENGTH);
       case 'timezone':
         return timezone(value);
+      case 'locale':
+        return locale(value);
       case 'front_page_id':
         if (value === null) return null;
         if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {

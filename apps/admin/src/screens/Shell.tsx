@@ -9,6 +9,7 @@ import { fetchWidgets } from '../widgets.js';
 import { SCREENS } from '../screen-registry.js';
 import type { AdminScreen } from '../screen-types.js';
 import { NAV_ITEMS } from '../nav.js';
+import { useI18n } from '../i18n.js';
 import { sessionQuery } from '../session.js';
 
 const linkClass = 'block rounded px-3 py-2 text-sm text-slate-200 hover:bg-slate-700';
@@ -30,6 +31,7 @@ function ScreenLink({ screen }: { screen: AdminScreen }) {
 }
 
 export function Shell() {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { data: session } = useSuspenseQuery(sessionQuery);
@@ -93,42 +95,42 @@ export function Shell() {
           document.getElementById('main-content')?.focus();
         }}
       >
-        Skip to main content
+        {t('shell.skip')}
       </a>
       <aside className="flex w-60 shrink-0 flex-col bg-slate-900 p-4">
         <p className="mb-6 px-3 text-lg font-semibold text-white">NodePress</p>
-        <nav aria-label="Main" className="flex-1 space-y-1">
+        <nav aria-label={t('shell.nav')} className="flex-1 space-y-1">
           <Link
             to="/"
             activeOptions={{ exact: true }}
             className={linkClass}
             activeProps={activeClass}
           >
-            Dashboard
+            {t('shell.dashboard')}
           </Link>
           {NAV_ITEMS.map((item) => (
             <Link key={item.to} to={item.to} className={linkClass} activeProps={activeClass}>
-              {item.label}
+              {t(item.labelKey)}
             </Link>
           ))}
           {menus.data ? (
             <Link to="/menus" className={linkClass} activeProps={activeClass}>
-              Menus
+              {t('shell.menus')}
             </Link>
           ) : null}
           {widgets.data ? (
             <Link to="/widgets" className={linkClass} activeProps={activeClass}>
-              Widgets
+              {t('shell.widgets')}
             </Link>
           ) : null}
           {plugins.data ? (
             <Link to="/plugins" className={linkClass} activeProps={activeClass}>
-              Plugins
+              {t('shell.plugins')}
             </Link>
           ) : null}
           {customizer.data ? (
             <Link to="/customize" className={linkClass} activeProps={activeClass}>
-              Customize
+              {t('shell.customize')}
             </Link>
           ) : null}
           {SCREENS.map((screen) => (
@@ -155,7 +157,7 @@ export function Shell() {
             onClick={() => signOut.mutate()}
             className="mt-2 w-full rounded px-3 py-2 text-left text-sm text-slate-200 hover:bg-slate-700"
           >
-            Sign out
+            {t('shell.signOut')}
           </button>
         </div>
       </aside>

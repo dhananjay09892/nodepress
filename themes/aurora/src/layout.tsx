@@ -1,6 +1,7 @@
 import type { MenuItem, TemplateProps } from '@nodepress/core';
 import { raw } from 'hono/html';
 import type { Child } from 'hono/jsx';
+import { translatorFor } from './i18n.js';
 
 const FONTS: Record<string, string> = {
   system: "system-ui, -apple-system, 'Segoe UI', sans-serif",
@@ -69,6 +70,8 @@ export function Layout(props: {
   children?: Child;
 }) {
   const { page, title, isFront, children } = props;
+  const i18n = translatorFor(page);
+  const t = i18n.t;
   const primary = page.menus?.primary;
   const footer = page.menus?.footer;
   const sidebar = page.widgets?.sidebar;
@@ -77,7 +80,7 @@ export function Layout(props: {
   const description = meta?.description ?? page.tagline;
   const documentTitle = isFront ? page.siteName : `${title} | ${page.siteName}`;
   return (
-    <html lang="en">
+    <html lang={i18n.locale} dir={page.dir ?? i18n.dir}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -112,7 +115,7 @@ export function Layout(props: {
       </head>
       <body class="np-aurora">
         <a class="np-aurora-skip" href="#main">
-          Skip to content
+          {t('skip')}
         </a>
         <header class="np-aurora-header">
           <div class="np-aurora-wrap np-aurora-header-row">
@@ -124,12 +127,12 @@ export function Layout(props: {
               {logo ? <img class="np-aurora-logo" src={logo} alt="" height="32" /> : null}
               {page.siteName}
             </a>
-            <nav aria-label="Primary">
+            <nav aria-label={t('nav.primary')}>
               {primary && primary.length > 0 ? (
                 <MenuList items={primary} path={page.path} />
               ) : (
                 <a href="/" aria-current={page.path === '/' ? 'page' : undefined}>
-                  Home
+                  {t('nav.home')}
                 </a>
               )}
             </nav>
@@ -140,7 +143,7 @@ export function Layout(props: {
             <main id="main" class="np-aurora-main" tabindex={-1}>
               {children}
             </main>
-            <aside class="np-aurora-sidebar" aria-label="Sidebar">
+            <aside class="np-aurora-sidebar" aria-label={t('nav.sidebar')}>
               {sidebar.map((widget) => (
                 <section
                   class={`np-aurora-widget np-aurora-widget-${widget.type.replace(/[^a-z0-9-]/g, '-')}`}
@@ -159,12 +162,12 @@ export function Layout(props: {
         <footer class="np-aurora-footer">
           <div class="np-aurora-wrap">
             {footer && footer.length > 0 ? (
-              <nav aria-label="Footer">
+              <nav aria-label={t('nav.footer')}>
                 <MenuList items={footer} path={page.path} />
               </nav>
             ) : null}
             <p>
-              &copy; {page.siteName}. Powered by{' '}
+              {t('footer.copyright', { site: page.siteName })} {t('footer.powered')}{' '}
               <a href="https://github.com/dhananjay09892/nodepress">NodePress</a>.
             </p>
           </div>

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { localeChoices, setLocale, t } from '../i18n.js';
 import { sessionQuery } from '../session.js';
 import {
   MAX_POSTS_PER_PAGE,
@@ -139,6 +140,21 @@ function SectionForm({
             ))}
           </select>
         </Field>
+        <Field id="set-locale" label={t('settings.language')} hint={t('settings.languageHint')}>
+          <select
+            id="set-locale"
+            value={draft.locale}
+            aria-describedby="set-locale-hint"
+            onChange={(e) => set('locale', e.target.value)}
+            className={fieldClass}
+          >
+            {localeChoices(saved.locale).map(({ tag, name }) => (
+              <option key={tag} value={tag}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </Field>
       </>
     );
   }
@@ -270,6 +286,7 @@ function SettingsForm({ section, saved }: { section: SettingsSection; saved: Set
     },
     onSuccess: (values) => {
       queryClient.setQueryData(['settings'], values);
+      setLocale(values.locale);
       setStatus(`${SECTION_LABELS[section]} settings saved.`);
     },
     onMutate: () => setStatus(''),

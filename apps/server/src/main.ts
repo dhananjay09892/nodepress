@@ -379,6 +379,7 @@ const cspSetting = process.env.CONTENT_SECURITY_POLICY;
 const app = createApp(np, database, {
   ...(installer ? { installer } : {}),
   siteName: () => siteName,
+  locale: () => options.get('locale', 'en'),
   security: {
     ...(cspSetting === 'off' ? { csp: false as const } : cspSetting ? { csp: cspSetting } : {}),
     ...(process.env.HSTS === 'off' ? { hsts: false as const } : {}),

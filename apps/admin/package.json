@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@nodepress/editor": "workspace:*",
+    "@nodepress/sdk": "workspace:*",
     "@tanstack/react-query": "^5.62.0",
     "@tanstack/react-router": "^1.95.0",
     "react": "^19.0.0",

@@ -330,6 +330,10 @@ declare module './hooks.js' {
 /** What every template receives as props. */
 export interface TemplateProps {
   siteName: string;
+  /** The site's language tag (the `locale` setting), for `<html lang>` and for translated texts. Default `en`. */
+  locale?: string;
+  /** Text direction of `locale`, for `<html dir>`. */
+  dir?: 'ltr' | 'rtl';
   /** Request path. */
   path: string;
   status: 200 | 404;
