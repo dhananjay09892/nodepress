@@ -28,7 +28,7 @@ test('the Preview button opens an unpublished draft on the real site', async ({ 
   expect(publicTry.status()).toBe(404);
 
   const popupPromise = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Preview' }).click();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
   const popup = await popupPromise;
   await popup.waitForURL(/\/np\/preview\/post\/\d+\?token=/);
   await expect(popup.getByRole('heading', { name: title })).toBeVisible();
