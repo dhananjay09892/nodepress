@@ -7,6 +7,11 @@
   "engines": {
     "node": ">=22"
   },
+  "pnpm": {
+    "overrides": {
+      "ws": "^8.23.0"
+    }
+  },
   "scripts": {
     "dev": "turbo run dev --filter=@nodepress/server...",
     "build": "turbo run build",
@@ -15,11 +20,6 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
-  },
-  "pnpm": {
-    "overrides": {
-      "ws@>=8.0.0 <8.23.0": "^8.23.0"
-    }
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
