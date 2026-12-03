@@ -193,8 +193,8 @@ describe('PATCH /api/v1/auth/me', () => {
     expect(await users.authenticate('ann@example.com', PASSWORD)).toBeNull();
     expect(await users.authenticate('ann@example.com', 'brand new pass')).not.toBeNull();
 
-    const status = (cookie: string) =>
-      app.request(`${BASE}/api/v1/auth/me`, { headers: { cookie } }).then((r) => r.status);
+    const status = async (cookie: string) =>
+      (await app.request(`${BASE}/api/v1/auth/me`, { headers: { cookie } })).status;
     expect(await status(elsewhere.cookie)).toBe(401);
     expect(await status(here.cookie)).toBe(401);
     expect(await status(newCookie)).toBe(200);
