@@ -7,6 +7,11 @@
   "engines": {
     "node": ">=22"
   },
+  "pnpm": {
+    "overrides": {
+      "ws": "^8.23.0"
+    }
+  },
   "scripts": {
     "dev": "turbo run dev --filter=@nodepress/server...",
     "build": "turbo run build",
