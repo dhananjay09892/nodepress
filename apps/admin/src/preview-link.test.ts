@@ -17,7 +17,7 @@ describe('fetchPreviewLink', () => {
     expect(fetchMock.mock.calls[0]![0]).toBe('/api/v1/content/post/7/preview-link');
     const init = fetchMock.mock.calls[0]![1] as RequestInit;
     expect(init.method).toBe('POST');
-    expect(JSON.stringify(init.headers)).toContain('csrf-1');
+    expect(new Headers(init.headers).get('x-csrf-token')).toBe('csrf-1');
   });
 
   it('refuses a link that is not a preview path of this site', async () => {
