@@ -142,6 +142,14 @@ jobs:
           echo "$BODY" | grep -q '<h2>Smoke heading</h2>'
           echo "$BODY" | grep -q '<p>Smoke paragraph</p>'
           echo "$BODY" | grep -q '<li>Smoke item</li>'
+          echo "$BODY" | grep -q 'role="search"'
+
+          echo "--- front-end search ---"
+          curl -fsS -D search.headers 'http://localhost:3000/search?q=smoke%20paragraph' > search.html
+          grep -q 'href="/smoke-page"' search.html
+          grep -q 'name="robots" content="noindex, follow"' search.html
+          grep -qi '^x-robots-tag: noindex' search.headers
+          curl -fsS 'http://localhost:3000/search?q=no-such-word-xyz' | grep -q 'No results found'
 
           echo "--- performance budget (cached pages: median and p95 under 100 ms) ---"
           node dist/perf-cli.js http://localhost:3000 / /smoke-page /sitemap.xml /feed.xml

@@ -12,6 +12,7 @@ import type {
   NodePress,
   OptionsService,
   PermalinkService,
+  SearchPageData,
   SettingsService,
   StorageAdapter,
   TaxonomyService,
@@ -21,6 +22,7 @@ import type {
   UsersService,
   WebhookService,
 } from '@nodepress/core';
+import { RateLimiter } from '@nodepress/core';
 import type { ContentMetaTableStore, DatabaseHandle } from '@nodepress/db';
 import { Hono, type Context } from 'hono';
 import { createAdminExtensionsRoutes } from './admin-extensions-api.js';
@@ -39,6 +41,13 @@ import { createPluginRouteDispatcher, type PluginRoutesApiOptions } from './plug
 import { createPluginRoutes, type PluginRoutesOptions } from './plugins-api.js';
 import { createWidgetsRoutes } from './widgets-api.js';
 import { buildMeta, filterMeta } from './meta.js';
+import {
+  builtinSearchPage,
+  cleanQuery,
+  runSearch,
+  searchClientKey,
+  type SearchableContent,
+} from './search.js';
 import { cleanSiteUrl, createFeedRoutes, type FeedRoutesOptions } from './feeds.js';
 import type { Installer } from './installer.js';
 import { securityHeaders, type SecurityHeadersOptions } from './security-headers.js';
@@ -77,6 +86,23 @@ export interface AppOptions {
    * redirected (301, e.g. after a slug change) or answered with a 404 page.
    */
   permalinks?: PermalinkService;
+  /**
+   * Enables `GET /search?q=`: visitors search published posts and pages (title, excerpt and body
+   * text), drawn by the active theme's `search` template (then `index`). Results are paged, never
+   * cached, marked `noindex`, and the query is capped at 100 characters. `/search` wins over a
+   * content item with the same path.
+   */
+  search?: {
+    content: SearchableContent;
+    /** Results per page (default 10, at most 50). */
+    perPage?: number;
+    /** Content types searched (default `post` and `page`). */
+    types?: string[];
+    /** Searches allowed per client in the limiter's window (default: 30 a minute). */
+    limiter?: RateLimiter;
+    /** Trust `X-Forwarded-For` when naming the client (set behind a reverse proxy). */
+    trustProxy?: boolean;
+  };
   /**
    * Enables media uploads: `/api/v1/media` (needs `auth`) and public files at `/uploads/*`.
    */
@@ -519,8 +545,14 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
     });
   }
 
+  type PageRoute =
+    | { kind: 'content'; content: Content }
+    | { kind: 'not_found' }
+    | { kind: 'front' }
+    | { kind: 'search'; data: SearchPageData };
+
   async function buildPageMeta(
-    route: { kind: 'content'; content: Content } | { kind: 'not_found' } | { kind: 'front' },
+    route: PageRoute,
     path: string,
     siteName: string,
     status: 200 | 404,
@@ -548,11 +580,22 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
       content && options.themes?.customFields
         ? await options.themes.customFields(content).catch(() => undefined)
         : undefined;
-    return filterMeta(np.hooks, built, { path, status, content, fields });
+    const filtered = await filterMeta(np.hooks, built, { path, status, content, fields });
+    if (route.kind !== 'search') return filtered;
+    // Search pages are never worth indexing, whatever a plugin did to the tags: no canonical
+    // address either, since every query is its own page.
+    const meta: MetaTags = {
+      ...filtered,
+      og: { ...filtered.og, title: 'Search results' },
+      robots: /noindex/i.test(filtered.robots ?? '') ? (filtered.robots ?? '') : 'noindex, follow',
+    };
+    delete meta.canonical;
+    delete meta.og.url;
+    return meta;
   }
 
   async function renderThemed(
-    route: { kind: 'content'; content: Content } | { kind: 'not_found' } | { kind: 'front' },
+    route: PageRoute,
     path: string,
     siteName: string,
     status: 200 | 404,
@@ -565,7 +608,9 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
         ? { kind: 'single', type: route.content.type, slug: route.content.slug }
         : route.kind === 'front'
           ? { kind: 'front' }
-          : { kind: 'not_found' };
+          : route.kind === 'search'
+            ? { kind: 'search' }
+            : { kind: 'not_found' };
     try {
       const template = await themes.service.resolve(target);
       const theme = themes.service.active;
@@ -629,6 +674,7 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
         status,
         ...(meta ? { meta } : {}),
         ...(route.kind === 'content' ? { content: route.content } : {}),
+        ...(route.kind === 'search' ? { search: route.data } : {}),
         ...(html !== undefined ? { html } : {}),
         ...(posts ? { posts } : {}),
         tagline,
@@ -683,6 +729,49 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
 </html>`;
     return c.html(await np.hooks.applyFilters('render:html', html, { path: c.req.path }));
   });
+
+  // Front-end search. Registered before the content resolver so `/search` is always the search
+  // page. Never cached (the page cache skips this path), `noindex` in the meta tags and headers.
+  if (options.search) {
+    const search = options.search;
+    const limiter = search.limiter ?? new RateLimiter({ max: 30, windowMs: 60_000 });
+    app.get('/search', async (c) => {
+      c.header('Cache-Control', 'no-store');
+      c.header('X-Robots-Tag', 'noindex, follow');
+      const siteName = currentSiteName();
+      if (cleanQuery(c.req.query('q')) !== '') {
+        const key = `search:${searchClientKey(c, search.trustProxy ?? false)}`;
+        const status = limiter.check(key);
+        if (!status.allowed) {
+          c.header('Retry-After', String(Math.max(1, Math.ceil(status.retryAfterMs / 1000))));
+          return c.html(
+            builtinSearchPage(siteName, undefined, 'Too many searches. Please wait a moment.'),
+            429,
+          );
+        }
+        // Every search counts, so the window caps how many one client can run.
+        limiter.fail(key);
+      }
+      const data = await runSearch({
+        content: search.content,
+        hooks: np.hooks,
+        urlFor: async (item) => (permalinks ? await permalinks.pathFor(item) : '/'),
+        q: c.req.query('q'),
+        page: c.req.query('page'),
+        ...(search.perPage !== undefined ? { perPage: search.perPage } : {}),
+        ...(search.types ? { types: search.types } : {}),
+      });
+      const themed = await renderThemed(
+        { kind: 'search', data },
+        '/search',
+        siteName,
+        200,
+        c.req.url,
+      );
+      const html = themed ?? builtinSearchPage(siteName, data);
+      return c.html(await np.hooks.applyFilters('render:html', html, { path: '/search' }));
+    });
+  }
 
   if (permalinks) {
     // Registered last so every API and system route above wins.
