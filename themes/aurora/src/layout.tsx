@@ -61,6 +61,29 @@ function MenuList(props: { items: MenuItem[]; path: string; nested?: boolean }) 
   );
 }
 
+/**
+ * The header's search box. A plain GET form to `/search`, so it works without script; the label
+ * is only hidden visually (screen readers still read it).
+ */
+export function SearchForm(props: { query?: string | undefined }) {
+  return (
+    <form class="np-aurora-search" role="search" action="/search" method="get">
+      <label class="np-aurora-visually-hidden" for="np-aurora-search-q">
+        Search this site
+      </label>
+      <input
+        id="np-aurora-search-q"
+        type="search"
+        name="q"
+        value={props.query ?? ''}
+        maxlength={100}
+        autocomplete="off"
+      />
+      <button type="submit">Search</button>
+    </form>
+  );
+}
+
 /** The page frame shared by every Aurora template: skip link, header, main landmark, footer. */
 export function Layout(props: {
   page: TemplateProps;
@@ -136,6 +159,7 @@ export function Layout(props: {
                 </a>
               )}
             </nav>
+            <SearchForm query={page.search?.query} />
           </div>
         </header>
         {sidebar && sidebar.length > 0 ? (

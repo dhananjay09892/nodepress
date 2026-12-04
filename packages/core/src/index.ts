@@ -433,6 +433,7 @@ export {
   type TemplateProps,
   type MetaTags,
   type MetaTagsContext,
+  type SearchPageData,
   type TemplateTarget,
   type ResolvedTemplate,
   type Theme,

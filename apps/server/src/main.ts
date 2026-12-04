@@ -420,6 +420,10 @@ const app = createApp(np, database, {
     siteUrl: process.env.SITE_URL,
   },
   permalinks,
+  search: {
+    content,
+    trustProxy: process.env.TRUST_PROXY === 'true',
+  },
   themes: {
     service: themes,
     // Saved customizer values win over THEME_SETTINGS, which only sets starting values.

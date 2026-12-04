@@ -176,3 +176,50 @@ describe('content store', () => {
     await exercise(h);
   });
 });
+
+describe('content store search fields and types', () => {
+  it('searches the title, excerpt and body text with escaped wildcards, limited by type', async () => {
+    handle = createDatabase({ url: ':memory:' });
+    await handle.migrate();
+    const store = createContentStore(handle);
+    const text = (value: string) => [{ type: 'core/paragraph', text: value }];
+    const post = await store.insert({
+      ...base,
+      type: 'post',
+      title: 'Alpha',
+      slug: 'alpha',
+      excerpt: 'About Zebras',
+      body: text('Plain words'),
+    });
+    const page = await store.insert({
+      ...base,
+      type: 'page',
+      title: 'Beta',
+      slug: 'beta',
+      body: text('Grown 100% organic_tea'),
+    });
+    await store.insert({ ...base, type: 'attachment', title: 'Gamma', slug: 'gamma' });
+    const ids = async (filter: Parameters<typeof store.list>[0]) =>
+      (await store.list(filter)).map((row) => row.id).sort();
+    const q = { limit: 10, offset: 0 };
+    const all: Array<'title' | 'excerpt' | 'body'> = ['title', 'excerpt', 'body'];
+
+    // Title only by default.
+    expect(await ids({ ...q, search: 'zebra' })).toEqual([]);
+    expect(await ids({ ...q, search: 'zebra', searchIn: ['title', 'excerpt'] })).toEqual([post.id]);
+    expect(await ids({ ...q, search: 'PLAIN WORDS', searchIn: ['body'] })).toEqual([post.id]);
+    expect(await ids({ ...q, search: 'beta', searchIn: all })).toEqual([page.id]);
+
+    // `%` and `_` are literal in the body too.
+    expect(await ids({ ...q, search: '100%', searchIn: all })).toEqual([page.id]);
+    expect(await ids({ ...q, search: '%', searchIn: all })).toEqual([page.id]);
+    expect(await ids({ ...q, search: 'organic_tea', searchIn: all })).toEqual([page.id]);
+    expect(await ids({ ...q, search: 'organic-tea', searchIn: all })).toEqual([]);
+    expect(await ids({ ...q, search: "' or 1=1 --", searchIn: all })).toEqual([]);
+
+    // Types: any of the listed ones; an empty list matches nothing.
+    expect(await ids({ ...q, types: ['post', 'page'] })).toEqual([post.id, page.id]);
+    expect(await store.count({ types: ['page'] })).toBe(1);
+    expect(await store.count({ types: [] })).toBe(0);
+  });
+});

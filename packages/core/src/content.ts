@@ -73,6 +73,10 @@ export interface ContentRecordQuery {
   slug?: string;
   /** Case-insensitive text the title must contain. Treated literally, never as a pattern. */
   search?: string;
+  /** Where `search` looks (default title only). `body` matches the stored block JSON as text. */
+  searchIn?: Array<'title' | 'excerpt' | 'body'>;
+  /** Match any of these types, in addition to `type`. */
+  types?: string[];
   /** Default `id`. */
   orderBy?: ContentSortField;
   /** Default `desc` (newest first). */
@@ -206,6 +210,10 @@ export interface ListContentOptions {
   slug?: string;
   /** Case-insensitive text the title must contain. */
   search?: string;
+  /** Where `search` looks (default: title only). */
+  searchIn?: Array<'title' | 'excerpt' | 'body'>;
+  /** Match any of these content types. */
+  types?: string[];
   /** Default `id`. */
   orderBy?: ContentSortField;
   /** Default `desc`. */
@@ -478,6 +486,8 @@ export class ContentService {
     if (options.authorId !== undefined) filter.authorId = options.authorId;
     if (options.slug !== undefined) filter.slug = options.slug;
     if (options.search !== undefined && options.search !== '') filter.search = options.search;
+    if (filter.search !== undefined && options.searchIn) filter.searchIn = [...options.searchIn];
+    if (options.types !== undefined) filter.types = [...options.types];
     return filter;
   }
 
