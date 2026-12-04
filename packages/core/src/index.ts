@@ -129,6 +129,18 @@ export {
   type PageCacheOptions,
 } from './page-cache.js';
 export {
+  DEFAULT_HEALTH_TIMEOUT_MS,
+  redactHealthText,
+  runHealthChecks,
+  worstStatus,
+  type HealthCheckDefinition,
+  type HealthCheckReport,
+  type HealthCheckResult,
+  type HealthReport,
+  type HealthStatus,
+  type RunHealthChecksOptions,
+} from './health.js';
+export {
   WidgetService,
   WidgetValidationError,
   createWidgetService,
@@ -433,6 +445,7 @@ export {
   type TemplateProps,
   type MetaTags,
   type MetaTagsContext,
+  type SearchPageData,
   type TemplateTarget,
   type ResolvedTemplate,
   type Theme,

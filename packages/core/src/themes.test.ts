@@ -82,6 +82,10 @@ describe('parseThemeManifest', () => {
 });
 
 describe('templateHierarchy', () => {
+  it('puts search results through search, index', () => {
+    expect(templateHierarchy({ kind: 'search' })).toEqual(['search', 'index']);
+  });
+
   it('puts a custom type through single-{type}, single, index', () => {
     expect(templateHierarchy({ kind: 'single', type: 'product', slug: 'mug' })).toEqual([
       'single-product',

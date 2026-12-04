@@ -245,6 +245,7 @@ export type TemplateTarget =
   | { kind: 'single'; type: string; slug: string }
   | { kind: 'archive'; type: string }
   | { kind: 'front' }
+  | { kind: 'search' }
   | { kind: 'not_found' };
 
 /**
@@ -253,7 +254,7 @@ export type TemplateTarget =
  * - a `page`: `page-{slug}` → `page` → `single` → `index`
  * - other content: `single-{type}` → `single` → `index` (`single-product` → `single` → `index`)
  * - archive of a type: `archive-{type}` → `archive` → `index`
- * - front page: `front` → `index`; not found: `404` → `index`
+ * - front page: `front` → `index`; not found: `404` → `index`; search results: `search` → `index`
  *
  * Names that are not valid template names (odd characters in a type or slug) are left out.
  */
@@ -271,6 +272,9 @@ export function templateHierarchy(target: TemplateTarget): string[] {
       break;
     case 'front':
       names = ['front', 'index'];
+      break;
+    case 'search':
+      names = ['search', 'index'];
       break;
     case 'not_found':
       names = ['404', 'index'];
@@ -327,6 +331,23 @@ declare module './hooks.js' {
   }
 }
 
+/** What the `search` template shows: the visitor's query and one page of matching items. */
+export interface SearchPageData {
+  /** The cleaned-up query as typed (empty when the visitor has not searched yet). */
+  query: string;
+  /** How many items matched in all. */
+  total: number;
+  /** Current page, starting at 1. */
+  page: number;
+  /** Number of pages (0 when nothing matched). */
+  pages: number;
+  /** Matching items on this page, newest first, each with its URL and a short plain-text snippet. */
+  results: Array<{ content: Content; url: string; snippet: string }>;
+  /** Link to the previous or next page of results, when there is one. */
+  prevUrl?: string;
+  nextUrl?: string;
+}
+
 /** What every template receives as props. */
 export interface TemplateProps {
   siteName: string;
@@ -341,6 +362,8 @@ export interface TemplateProps {
   tagline?: string;
   /** SEO tags for `<head>` (description, canonical URL, Open Graph, feed link). */
   meta?: MetaTags;
+  /** The search results; set on the search page. */
+  search?: SearchPageData;
   /** Latest published posts with their URLs; set on the front page. */
   posts?: Array<{ content: Content; url: string }>;
   /**
