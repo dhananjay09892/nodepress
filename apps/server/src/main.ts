@@ -463,6 +463,14 @@ const app = createApp(np, database, {
       }),
   },
   adminExtensions: { capabilities },
+  draftPreview: {
+    // PREVIEW_SECRET (32+ characters) keeps preview links valid across restarts; without it a random
+    // secret is used and links made before a restart stop working.
+    secret:
+      process.env.PREVIEW_SECRET && process.env.PREVIEW_SECRET.length >= 32
+        ? process.env.PREVIEW_SECRET
+        : randomBytes(32).toString('hex'),
+  },
   content: {
     service: content,
     types: contentTypes,

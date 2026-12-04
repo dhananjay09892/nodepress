@@ -30,6 +30,7 @@ import {
   type EditState,
   type RevisionItem,
 } from '../post-edit.js';
+import { openPreview } from '../preview-link.js';
 import { sessionQuery } from '../session.js';
 import {
   CategoriesPanel,
@@ -166,6 +167,7 @@ function EditForm({ type, noun, item, fields }: FormProps) {
   const [comparing, setComparing] = useState<number | null>(null);
 
   const dirty = isDirty(form, saved, fields);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   // A ref so the autosave timer and the save callback always see the latest values.
   const latest = useRef({ form, saved });
   latest.current = { form, saved };
@@ -245,6 +247,15 @@ function EditForm({ type, noun, item, fields }: FormProps) {
     setInitialDoc({ version: BLOCK_DOCUMENT_VERSION, blocks: snapshot.body });
     setEditorKey((key) => key + 1);
     setNotice('Version restored into the form. Save to keep it.');
+  };
+
+  const showPreview = () => {
+    const session = queryClient.getQueryData(sessionQuery.queryKey);
+    if (itemId === null || !session) return;
+    setPreviewError(null);
+    openPreview(type, itemId, session.csrfToken).catch(() =>
+      setPreviewError('The preview link could not be made. Try again.'),
+    );
   };
 
   const status = isNew
@@ -362,6 +373,22 @@ function EditForm({ type, noun, item, fields }: FormProps) {
             >
               {saveLabel(isNew, form.status)}
             </button>
+            {!isNew && (
+              <>
+                <button type="button" className={`${buttonClass} ml-2`} onClick={showPreview}>
+                  Preview
+                </button>
+                <p className="text-xs text-slate-600">
+                  Opens the last saved version on your site in a new tab. The link works for 24
+                  hours.
+                </p>
+                {previewError && (
+                  <p role="alert" className="text-sm text-red-800">
+                    {previewError}
+                  </p>
+                )}
+              </>
+            )}
             <p role="status" className="min-h-5 text-sm text-slate-700">
               {status}
             </p>
