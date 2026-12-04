@@ -1,3 +1,4 @@
+import { appendFile } from 'node:fs/promises';
 import {
   checkMailUrl,
   createLogMailAdapter,
@@ -11,6 +12,17 @@ import {
 export interface MailEnv {
   MAIL_URL?: string | undefined;
   MAIL_FROM?: string | undefined;
+  /** Development and tests only: append every message as a JSON line to this file instead of sending it. */
+  MAIL_OUTBOX_FILE?: string | undefined;
+}
+
+/** Writes each message as one JSON line to a file (end-to-end tests read the reset link from it). */
+export function createFileMailAdapter(path: string): MailAdapter {
+  return {
+    async send(message) {
+      await appendFile(path, `${JSON.stringify(message)}\n`, 'utf8');
+    },
+  };
 }
 
 /** Makes an SMTP transport from a `MAIL_URL`. The default one uses `nodemailer`. */
@@ -39,6 +51,10 @@ export async function createMailFromEnv(
   logger: Logger,
   createTransport: TransportFactory = nodemailerTransport,
 ): Promise<MailAdapter> {
+  if (env.MAIL_OUTBOX_FILE) {
+    logger.warn(`MAIL_OUTBOX_FILE is set: mail is written to ${env.MAIL_OUTBOX_FILE}, not sent.`);
+    return createFileMailAdapter(env.MAIL_OUTBOX_FILE);
+  }
   const fallback = createLogMailAdapter(logger);
   if (!env.MAIL_URL) return fallback;
   const problem = checkMailUrl(env.MAIL_URL);

@@ -4,6 +4,7 @@
   "login.password": "Password",
   "login.submit": "Sign in",
   "login.submitting": "Signing in…",
+  "login.forgot": "Forgot password?",
   "error.invalid_credentials": "Wrong email or password.",
   "error.rate_limited": "Too many sign-in attempts. Wait a few minutes and try again.",
   "error.invalid_request": "Enter your email and password.",

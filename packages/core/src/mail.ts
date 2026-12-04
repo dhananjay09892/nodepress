@@ -27,13 +27,22 @@ export function createMemoryMailAdapter(): MailAdapter & { readonly sent: MailMe
 
 /** Writes a line to the log instead of sending anything, so a site works before email is set up. */
 export function createLogMailAdapter(logger: Logger): MailAdapter {
-  return {
+  const adapter: MailAdapter = {
     async send(message) {
       logger.info(
         `Mail (not sent, no mail adapter configured): "${message.subject}" to ${message.to}`,
       );
     },
   };
+  logOnlyAdapters.add(adapter);
+  return adapter;
+}
+
+const logOnlyAdapters = new WeakSet<MailAdapter>();
+
+/** True for an adapter that only logs, so features that need real email (password reset) stay off. */
+export function isLogMailAdapter(adapter: MailAdapter): boolean {
+  return logOnlyAdapters.has(adapter);
 }
 
 /** Whether a string is a single, plain email address (no display name, no control characters). */

@@ -70,6 +70,21 @@ export const apiTokens = sqliteTable('api_tokens', {
   createdAt: timestamps.createdAt,
 });
 
+export const passwordResets = sqliteTable(
+  'password_resets',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** SHA-256 of the emailed secret; the secret itself is never stored. */
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('password_resets_user_idx').on(t.userId)],
+);
+
 export const content = sqliteTable(
   'content',
   {

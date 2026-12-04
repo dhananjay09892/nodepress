@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import type { FormEvent } from 'react';
 import { useI18n } from '../i18n.js';
 
@@ -7,6 +8,8 @@ export interface LoginFormProps {
   pending: boolean;
   /** Already translated message, or `null`. */
   error: string | null;
+  /** Offer the "Forgot password?" link (only when the server can send the email). */
+  showForgotLink?: boolean;
   onEmail: (value: string) => void;
   onPassword: (value: string) => void;
   onSubmit: (event: FormEvent) => void;
@@ -15,7 +18,7 @@ export interface LoginFormProps {
 /** The sign-in form itself, separate from the data fetching so it can be drawn on its own. */
 export function LoginForm(props: LoginFormProps) {
   const { t } = useI18n();
-  const { email, password, pending, error, onEmail, onPassword, onSubmit } = props;
+  const { email, password, pending, error, showForgotLink, onEmail, onPassword, onSubmit } = props;
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
       <form
@@ -72,6 +75,14 @@ export function LoginForm(props: LoginFormProps) {
         >
           {pending ? t('login.submitting') : t('login.submit')}
         </button>
+
+        {showForgotLink === true && (
+          <p className="text-sm">
+            <Link to="/forgot-password" className="text-indigo-800 underline">
+              {t('login.forgot')}
+            </Link>
+          </p>
+        )}
       </form>
     </main>
   );

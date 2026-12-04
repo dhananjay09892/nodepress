@@ -4,6 +4,7 @@
   "login.password": "Passwort",
   "login.submit": "Anmelden",
   "login.submitting": "Anmeldung läuft…",
+  "login.forgot": "Passwort vergessen?",
   "error.invalid_credentials": "E-Mail oder Passwort ist falsch.",
   "error.rate_limited": "Zu viele Anmeldeversuche. Warte einige Minuten und versuche es erneut.",
   "error.invalid_request": "Gib deine E-Mail-Adresse und dein Passwort ein.",
