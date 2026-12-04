@@ -31,7 +31,9 @@ import {
   createPrivacyService,
   PRIVACY_RETENTION_JOB,
   RETENTION_OPTION,
+  createPasswordResetService,
   isEmailAddress,
+  isLogMailAdapter,
   createDiskPageCache,
   createMemoryPageCache,
   createPageCache,
@@ -48,6 +50,7 @@ import {
   createJobsStore,
   createMediaStore,
   createOptionsStore,
+  createPasswordResetsStore,
   createContactSubmissionsStore,
   createPrivacyAuditStore,
   createPluginsStore,
@@ -63,6 +66,7 @@ import seoPlugin from '@nodepress/plugin-seo';
 import { createApp } from './app.js';
 import { registerBuiltInDatabasePlugins } from './builtin-plugins.js';
 import { createBodyRenderer } from './body.js';
+import { cleanSiteUrl } from './feeds.js';
 import { createInstaller, type Installer } from './installer.js';
 import { createMailFromEnv } from './mail-setup.js';
 import { ThemeSettingsService } from './theme-settings.js';
@@ -370,11 +374,12 @@ const contactTo = process.env.CONTACT_TO;
 if (contactTo && !isEmailAddress(contactTo)) {
   np.logger.warn('CONTACT_TO is not a plain email address; contact messages will not be emailed.');
 }
+const mail = await createMailFromEnv(process.env, np.logger.child('mail'));
 const contact = createContactForm({
   store: createContactSubmissionsStore(database),
   secret: process.env.CONTACT_SECRET || randomBytes(32).toString('hex'),
   to: contactTo && isEmailAddress(contactTo) ? contactTo : undefined,
-  mail: await createMailFromEnv(process.env, np.logger.child('mail')),
+  mail,
   logger: np.logger.child('contact'),
 });
 // Personal data tools (docs/features/privacy-tools.md): export and erase by email address, and a
@@ -421,6 +426,26 @@ const retentionTimer = setInterval(
   24 * 60 * 60 * 1000,
 );
 retentionTimer.unref();
+const resetBaseUrl = cleanSiteUrl(process.env.SITE_URL);
+const passwordReset =
+  resetBaseUrl && !isLogMailAdapter(mail)
+    ? createPasswordResetService({
+        store: createPasswordResetsStore(database),
+        users,
+        hooks: np.hooks,
+        mail,
+        baseUrl: resetBaseUrl,
+        destroySessions: (userId) => sessions.destroyAllForUser(userId),
+        siteName: () => siteName,
+        logger: np.logger.child('password-reset'),
+      })
+    : undefined;
+if (!passwordReset) {
+  np.logger.info(
+    'Password reset by email is off: it needs MAIL_URL, MAIL_FROM and SITE_URL (the public address of the site).',
+  );
+}
+
 // Security headers are on by default. CONTENT_SECURITY_POLICY replaces the default policy ("off"
 // sends none, for a reverse proxy that sets its own); HSTS=off never sends Strict-Transport-Security.
 const cspSetting = process.env.CONTENT_SECURITY_POLICY;
@@ -544,6 +569,9 @@ const app = createApp(np, database, {
     users,
     sessions,
     apiTokens,
+    // "Forgot password" needs real email and a fixed public address for the link (never taken
+    // from the request, whose Host header an attacker controls).
+    ...(passwordReset ? { passwordReset: { service: passwordReset } } : {}),
     // Cookies are Secure by default; set COOKIE_SECURE=false only for plain-HTTP local development.
     secureCookies: process.env.COOKIE_SECURE !== 'false',
     trustProxy: process.env.TRUST_PROXY === 'true',

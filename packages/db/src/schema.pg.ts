@@ -67,6 +67,21 @@ export const apiTokens = pgTable('api_tokens', {
   createdAt: timestamps.createdAt,
 });
 
+export const passwordResets = pgTable(
+  'password_resets',
+  {
+    id: id(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** SHA-256 of the emailed secret; the secret itself is never stored. */
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: ts('expires_at').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('password_resets_user_idx').on(t.userId)],
+);
+
 export const content = pgTable(
   'content',
   {

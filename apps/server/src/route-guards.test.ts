@@ -48,6 +48,9 @@ const BASE = 'http://localhost';
 const PUBLIC = new Set([
   'POST /api/v1/auth/login',
   'POST /api/v1/auth/logout',
+  'GET /api/v1/auth/features',
+  'POST /api/v1/auth/password-reset',
+  'POST /api/v1/auth/password-reset/confirm',
   'GET /api/v1/openapi.json',
   'GET /api/v1/contact/token',
   'POST /api/v1/contact',

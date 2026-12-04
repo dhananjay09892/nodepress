@@ -24,6 +24,7 @@ const EXPECTED_TABLES = [
   'jobs',
   'media',
   'options',
+  'password_resets',
   'plugins',
   'privacy_audit_log',
   'revisions',
