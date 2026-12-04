@@ -29,8 +29,7 @@ export interface AuthContext {
 
 /** Who is making a request, however they proved it. Set by the `authenticate` middleware. */
 export type Principal =
-  | { via: 'session'; user: User }
-  | { via: 'token'; user: User; token: ApiToken };
+  { via: 'session'; user: User } | { via: 'token'; user: User; token: ApiToken };
 
 export interface AuthEnv {
   Variables: { auth: AuthContext | null; principal: Principal | null };
@@ -831,7 +830,6 @@ export function clientIp(c: Context<AuthEnv>, trustProxy: boolean): string {
     if (forwarded) return forwarded;
   }
   const env = c.env as unknown as
-    | { incoming?: { socket?: { remoteAddress?: string } } }
-    | undefined;
+    { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
   return env?.incoming?.socket?.remoteAddress ?? 'unknown';
 }
