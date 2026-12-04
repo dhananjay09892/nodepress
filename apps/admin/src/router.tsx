@@ -8,7 +8,9 @@ import {
 } from '@tanstack/react-router';
 import { Shell } from './screens/Shell.js';
 import { Dashboard } from './screens/Dashboard.js';
+import { ForgotPasswordScreen } from './screens/ForgotPassword.js';
 import { LoginScreen } from './screens/Login.js';
+import { ResetPasswordScreen } from './screens/ResetPassword.js';
 import { ComingSoon } from './screens/ComingSoon.js';
 import { ContentList } from './screens/ContentList.js';
 import { MediaLibrary } from './screens/MediaLibrary.js';
@@ -39,6 +41,19 @@ const loginRoute = createRoute({
     if (session) throw redirect({ to: '/' });
   },
   component: LoginScreen,
+});
+
+// The reset screens are for people who cannot sign in, so they need no session.
+const forgotPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/forgot-password',
+  component: ForgotPasswordScreen,
+});
+
+const resetPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/reset-password',
+  component: ResetPasswordScreen,
 });
 
 // Every screen except the login lives under this layout, which requires a session.
@@ -164,6 +179,8 @@ const registeredRoutes = SCREENS.map((screen) =>
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
+  forgotPasswordRoute,
+  resetPasswordRoute,
   shellRoute.addChildren([
     dashboardRoute,
     ...sectionRoutes,

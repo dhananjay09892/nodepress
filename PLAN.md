@@ -290,7 +290,7 @@ Timeline assumes 1–2 developers part-time; adjust as the team grows.
 - [ ] Private beta with 10–20 real sites (bloggers, small businesses, 2–3 agencies)
 - [ ] Security review (auth, uploads, XSS/CSRF/SQLi, plugin permissions) — security headers, `SECURITY.md`, audit job and a first review done (N39, `docs/security-review.md`); second pass done (N62: route guard test, importer hardening, blocking audit); dropping inline styles from the CSP is N66
 - [x] Performance budget: <100 ms TTFB cached, Lighthouse 95+ on default theme — enforced in CI (N41): the smoke job times cached pages, the Lighthouse job also scores performance
-- [ ] Accessibility audit of admin + default theme (WCAG 2.1 AA)
+- [x] Accessibility audit of admin + default theme (WCAG 2.1 AA) — axe in the Playwright job for every admin screen and for Aurora (N71, N72), skip link and focus (N78), dialogs, media library and menu tree (N79); results in `docs/accessibility.md`
 - [ ] Docs site (built: `apps/docs`), landing page, launch posts
 - [ ] **v1.0 public release**
 

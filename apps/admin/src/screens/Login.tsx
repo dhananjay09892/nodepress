@@ -1,7 +1,8 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { describeError, login } from '../api.js';
+import { fetchResetAvailable } from '../password-reset.js';
 import { sessionQuery } from '../session.js';
 
 export function LoginScreen() {
@@ -9,6 +10,13 @@ export function LoginScreen() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
+  // The link is offered only when the server can send the email.
+  const resetAvailable = useQuery({
+    queryKey: ['auth-features', 'password-reset'],
+    queryFn: fetchResetAvailable,
+    staleTime: Infinity,
+  });
 
   const signIn = useMutation({
     mutationFn: () => login(email, password),
@@ -79,6 +87,14 @@ export function LoginScreen() {
         >
           {signIn.isPending ? 'Signing in…' : 'Sign in'}
         </button>
+
+        {resetAvailable.data === true && (
+          <p className="text-sm">
+            <Link to="/forgot-password" className="text-indigo-800 underline">
+              Forgot password?
+            </Link>
+          </p>
+        )}
       </form>
     </main>
   );

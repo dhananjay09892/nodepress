@@ -1,5 +1,8 @@
 import { silentLogger, type Logger, type SmtpTransport } from '@nodepress/core';
 import { describe, expect, it } from 'vitest';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createMailFromEnv } from './mail-setup.js';
 
 function logger() {
@@ -11,6 +14,17 @@ function logger() {
 const message = { to: 'owner@example.com', subject: 'Hi', text: 'Body' };
 
 describe('createMailFromEnv', () => {
+  it('writes messages to MAIL_OUTBOX_FILE, one JSON line each, and warns about it', async () => {
+    const { log, warnings } = logger();
+    const file = join(await mkdtemp(join(tmpdir(), 'np-mail-')), 'outbox.jsonl');
+    const mail = await createMailFromEnv({ MAIL_OUTBOX_FILE: file }, log);
+    await mail.send(message);
+    await mail.send({ ...message, subject: 'Two' });
+    const lines = (await readFile(file, 'utf8')).trim().split('\n');
+    expect(lines.map((l) => JSON.parse(l).subject)).toEqual(['Hi', 'Two']);
+    expect(warnings.join()).toContain('MAIL_OUTBOX_FILE');
+  });
+
   it('only logs when MAIL_URL is not set', async () => {
     const { log, warnings } = logger();
     const mail = await createMailFromEnv({}, log, async () => {

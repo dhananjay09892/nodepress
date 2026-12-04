@@ -22,6 +22,13 @@
       "when": 1795180450225,
       "tag": "0002_robust_roxanne_simpson",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796056178739,
+      "tag": "0003_friendly_thunderbolts",
+      "breakpoints": true
     }
   ]
 }
