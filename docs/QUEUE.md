@@ -323,6 +323,12 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Scope: Aurora and the theme system only have the front page, single, page, date and 404 templates. Add archive routes (`/category/:slug`, `/tag/:slug`, custom taxonomies at `/<taxonomy>/:slug`, `/author/:id-or-name`) resolved by the front-end resolver (published items only, newest first, paged, 404 for an unknown term), the template hierarchy `taxonomy-{name}` → `taxonomy` → `archive` → `index` and `author` → `archive` → `index`, matching `meta` and canonical URLs, entries in the sitemap for terms that have content, and links from a post's terms and byline in Aurora. Author archives show the display name only, never the email, and can be turned off with a setting (`author_archives`, default on).
 - Done when: server and theme tests cover each archive, an unknown term (404), paging, the hierarchy, the setting and that no email is exposed; the sitemap test lists the term URLs.
 
+### N101 · Archives follow-up: store-level term queries and admin setting
+
+- Depends on: N81
+- Scope: finish N81's first slice. A term archive currently reads the term's content ids and loads each item (at most 1000), so it filters and sorts in memory; add a store query that returns published items of a term (and its descendants) newest first with a count, paged in SQL, and use it for archives and the sitemap. Add the `author_archives` switch to the admin Reading settings screen and to the settings restored from a backup, and a `taxonomy-{name}-{slug}` template step.
+- Done when: store, server and admin tests cover the paged query, the switch and the extra template name; the archive no longer loads every item of a large term.
+
 ### N82 · Draft preview links
 
 - Depends on: N23, N06
