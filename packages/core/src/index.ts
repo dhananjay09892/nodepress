@@ -433,6 +433,7 @@ export {
   type TemplateProps,
   type MetaTags,
   type MetaTagsContext,
+  type SearchPageData,
   type TemplateTarget,
   type ResolvedTemplate,
   type Theme,
@@ -571,7 +572,25 @@ export {
   type MailMessage,
   type SmtpTransport,
   type SmtpMailAdapterOptions,
+  isLogMailAdapter,
 } from './mail.js';
+export {
+  PasswordResetService,
+  createPasswordResetService,
+  generateResetToken,
+  hashResetToken,
+  isResetTokenShape,
+  buildResetLink,
+  defaultResetMail,
+  PASSWORD_RESET_TTL_MS,
+  type PasswordResetsStore,
+  type PasswordResetRecord,
+  type NewPasswordResetRecord,
+  type PasswordResetUsers,
+  type PasswordResetMailContext,
+  type PasswordResetOutcome,
+  type PasswordResetServiceOptions,
+} from './password-reset.js';
 export {
   exportSite,
   importSite,
