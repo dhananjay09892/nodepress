@@ -36,6 +36,7 @@ import { createTaxonomyRoutes } from './taxonomy-api.js';
 import { createMediaRoutes, createUploadsHandler } from './media.js';
 import { createMenuLocationsRoutes, createMenusRoutes } from './menus-api.js';
 import { createImportRoutes, type ImportRoutesOptions } from './import-api.js';
+import { createHealthRoutes, type HealthRoutesOptions } from './health-api.js';
 import { createRedirectsRoutes, type RedirectsRoutesOptions } from './redirects-api.js';
 import { createPluginRouteDispatcher, type PluginRoutesApiOptions } from './plugin-routes-api.js';
 import { createPluginRoutes, type PluginRoutesOptions } from './plugins-api.js';
@@ -215,6 +216,11 @@ export interface AppOptions {
    */
   redirects?: RedirectsRoutesOptions;
   /**
+   * Enables `/api/v1/health/details` (needs `auth`): the site health checks, `manage_options`
+   * only. The public `/healthz` stays minimal.
+   */
+  health?: HealthRoutesOptions;
+  /**
    * Enables `/api/v1/backup` (needs `auth`): export the site as JSON and import such a file,
    * `manage_options` only.
    */
@@ -393,6 +399,9 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
     }
     if (options.redirects) {
       app.route('/api/v1/redirects', createRedirectsRoutes(auth, options.redirects));
+    }
+    if (options.health) {
+      app.route('/api/v1/health', createHealthRoutes(auth, np.hooks, options.health));
     }
     if (options.backup) {
       app.route(
