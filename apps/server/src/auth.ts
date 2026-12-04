@@ -9,6 +9,8 @@ import {
   type PasswordResetService,
   type SessionRecord,
   type SessionsService,
+  TwoFactorAlreadyEnabledError,
+  type TwoFactorService,
   type User,
   UserValidationError,
   type UsersService,
@@ -27,14 +29,15 @@ export interface AuthContext {
 
 /** Who is making a request, however they proved it. Set by the `authenticate` middleware. */
 export type Principal =
-  { via: 'session'; user: User } | { via: 'token'; user: User; token: ApiToken };
+  | { via: 'session'; user: User }
+  | { via: 'token'; user: User; token: ApiToken };
 
 export interface AuthEnv {
   Variables: { auth: AuthContext | null; principal: Principal | null };
 }
 
 export interface AuthOptions {
-  users: Pick<UsersService, 'authenticate'> & Partial<Pick<UsersService, 'update'>>;
+  users: Pick<UsersService, 'authenticate'> & Partial<Pick<UsersService, 'update' | 'findById'>>;
   sessions: SessionsService;
   /** Enables personal API tokens: Bearer authentication and the `/api/v1/tokens` routes. */
   apiTokens?: ApiTokensService;
@@ -57,6 +60,20 @@ export interface AuthOptions {
     /** Requests allowed per email address per hour (default 3). */
     limitByEmail?: RateLimiter;
   };
+  /**
+   * Enables two-factor authentication (TOTP): the set-up, confirm and disable routes under
+   * `/api/v1/auth/2fa`, and the second login step. Without it those routes answer 501 and logins
+   * never ask for a code. Needs `users.findById`.
+   */
+  twoFactor?: {
+    service: TwoFactorService;
+    /**
+     * Whether administrators must use two-factor authentication (the `require_2fa_for_admins`
+     * setting). An administrator without it can sign in but only reach `/api/v1/auth/*`
+     * (to set it up) until they have turned it on.
+     */
+    requireForAdmins?: () => boolean | Promise<boolean>;
+  };
   /** Extra origins (for example an admin served from another host) allowed to send cookie-authenticated writes. */
   allowedOrigins?: string[];
 }
@@ -66,6 +83,8 @@ const CSRF_HEADER = 'x-csrf-token';
 const MAX_BODY_BYTES = 8 * 1024;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const RESET_WINDOW_MS = 60 * 60 * 1000;
+const TWO_FACTOR_NOT_CONFIGURED =
+  'Two-factor authentication is not set up on this site. The administrator needs to set SERVER_SECRET (32 or more characters).';
 const RESET_NOT_CONFIGURED =
   'Password reset by email is not set up on this site. The administrator needs to set MAIL_URL, MAIL_FROM and SITE_URL.';
 
@@ -128,10 +147,32 @@ export function createAuth(options: AuthOptions): Auth {
   const csrfOk = (c: Context<AuthEnv>, auth: AuthContext): boolean =>
     SAFE_METHODS.has(c.req.method) || verifyCsrfToken(auth.session.id, c.req.header(CSRF_HEADER));
 
+  /** True for an administrator who must turn on two-factor authentication and has not yet. */
+  const twoFactorSetupRequired = async (user: User): Promise<boolean> => {
+    const tf = options.twoFactor;
+    if (!tf?.requireForAdmins || user.role !== 'administrator') return false;
+    if (!(await tf.requireForAdmins())) return false;
+    return !(await tf.service.isEnabled(user.id));
+  };
+
+  /** The 403 for a session that has to finish two-factor set-up first; `/api/v1/auth/*` stays open for that. */
+  const setupGate = async (c: Context<AuthEnv>, user: User): Promise<Response | null> =>
+    !c.req.path.startsWith('/api/v1/auth/') && (await twoFactorSetupRequired(user))
+      ? c.json(
+          {
+            error: 'two_factor_setup_required',
+            message: 'Turn on two-factor authentication in your profile to continue.',
+          },
+          403,
+        )
+      : null;
+
   const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
     const auth = c.get('auth');
     if (!auth) return c.json({ error: 'unauthenticated' }, 401);
     if (!csrfOk(c, auth)) return c.json({ error: 'csrf_failed' }, 403);
+    const gated = await setupGate(c, auth.user);
+    if (gated) return gated;
     await next();
   };
 
@@ -163,6 +204,8 @@ export function createAuth(options: AuthOptions): Auth {
     const auth = c.get('auth');
     if (!auth) return bearerChallenge(c);
     if (!csrfOk(c, auth)) return c.json({ error: 'csrf_failed' }, 403);
+    const gated = await setupGate(c, auth.user);
+    if (gated) return gated;
     c.set('principal', { via: 'session', user: auth.user });
     return next();
   };
@@ -237,6 +280,82 @@ export function createAuth(options: AuthOptions): Auth {
   routes.use('*', originGuard);
   routes.use('*', loadSession);
 
+  /** Always start a fresh session at login, and end any old one (prevents session fixation). */
+  const startSession = async (c: Context<AuthEnv>, user: User) => {
+    await options.sessions.destroy(getCookie(c, cookieName));
+    const created = await options.sessions.create(user.id);
+    setCookie(c, cookieName, created.token, {
+      httpOnly: true,
+      secure,
+      sameSite: 'Lax',
+      path: '/',
+      expires: created.expiresAt,
+      maxAge: Math.floor(options.sessions.ttlMs / 1000),
+    });
+    return c.json({
+      user: publicUser(user),
+      csrfToken: created.csrfToken,
+      expiresAt: created.expiresAt.toISOString(),
+    });
+  };
+
+  const attemptKeys = (c: Context<AuthEnv>, user: User) => ({
+    ip: `ip:${clientIp(c, options.trustProxy ?? false)}`,
+    email: `email:${user.email.toLowerCase()}`,
+  });
+
+  /** The login limits, shared by password attempts and code attempts. A 429 response when blocked. */
+  const attemptLimit = (c: Context<AuthEnv>, user: User): Response | null => {
+    const keys = attemptKeys(c, user);
+    const blocked = [byIp.check(keys.ip), byEmail.check(keys.email)].filter((l) => !l.allowed);
+    if (blocked.length === 0) return null;
+    const wait = Math.max(...blocked.map((l) => l.retryAfterMs));
+    c.header('Retry-After', String(Math.max(1, Math.ceil(wait / 1000))));
+    return c.json({ error: 'rate_limited' }, 429);
+  };
+
+  const attemptFailed = (c: Context<AuthEnv>, user: User): void => {
+    const keys = attemptKeys(c, user);
+    byIp.fail(keys.ip);
+    byEmail.fail(keys.email);
+  };
+
+  /** The signed-in session for a write, or the response to send instead. */
+  const sessionForWrite = (c: Context<AuthEnv>): AuthContext | Response => {
+    const auth = c.get('auth');
+    if (!auth) return bearerChallenge(c);
+    if (!csrfOk(c, auth)) return c.json({ error: 'csrf_failed' }, 403);
+    return auth;
+  };
+
+  /** Checks the current password, counting a miss against the login limits. Null when it is right. */
+  const proveCurrentPassword = async (
+    c: Context<AuthEnv>,
+    user: User,
+    value: unknown,
+  ): Promise<Response | null> => {
+    if (typeof value !== 'string' || value.length === 0) {
+      return c.json(
+        {
+          error: 'invalid_request',
+          field: 'currentPassword',
+          message: 'Enter your current password',
+        },
+        400,
+      );
+    }
+    const limited = attemptLimit(c, user);
+    if (limited) return limited;
+    if (
+      value.length > MAX_PASSWORD_LENGTH ||
+      !(await options.users.authenticate(user.email, value))
+    ) {
+      attemptFailed(c, user);
+      return c.json({ error: 'invalid_credentials', field: 'currentPassword' }, 403);
+    }
+    return null;
+  };
+
   routes.post('/login', async (c) => {
     const type = c.req.header('content-type') ?? '';
     if (!type.toLowerCase().startsWith('application/json')) {
@@ -278,27 +397,172 @@ export function createAuth(options: AuthOptions): Auth {
       byEmail.fail(emailKey);
       return c.json({ error: 'invalid_credentials' }, 401);
     }
-    byEmail.reset(emailKey);
 
-    // Always start a fresh session at login, and end any old one (prevents session fixation).
-    await options.sessions.destroy(getCookie(c, cookieName));
-    const created = await options.sessions.create(user.id);
-    setCookie(c, cookieName, created.token, {
-      httpOnly: true,
-      secure,
-      sameSite: 'Lax',
-      path: '/',
-      expires: created.expiresAt,
-      maxAge: Math.floor(options.sessions.ttlMs / 1000),
-    });
-    return c.json({
-      user: publicUser(user),
-      csrfToken: created.csrfToken,
-      expiresAt: created.expiresAt.toISOString(),
-    });
+    // With a second step pending there is no session yet, and the failure count stays: a
+    // correct password must not earn more guesses at the code.
+    const tf = options.twoFactor;
+    if (tf && options.users.findById) {
+      const requirement = await tf.service.requirementFor(user);
+      if (requirement.required) {
+        return c.json({
+          twoFactorRequired: true,
+          factors: requirement.factors,
+          challenge: tf.service.issueChallenge(user.id),
+        });
+      }
+    }
+    byEmail.reset(emailKey);
+    return startSession(c, user);
   });
 
-  routes.get('/features', (c) => c.json({ passwordReset: options.passwordReset !== undefined }));
+  /** Second login step: the signed challenge from the password step plus a code. */
+  routes.post('/login/2fa', async (c) => {
+    const tf = options.twoFactor;
+    if (!tf || !options.users.findById) {
+      return c.json({ error: 'not_implemented', message: TWO_FACTOR_NOT_CONFIGURED }, 501);
+    }
+    const body = await readJsonBody(c);
+    if (body instanceof Response) return body;
+    const { challenge, code } = body;
+    const factor = body.factor ?? 'totp';
+    if (
+      typeof challenge !== 'string' ||
+      typeof code !== 'string' ||
+      code.length === 0 ||
+      code.length > 64 ||
+      typeof factor !== 'string' ||
+      !/^[a-z0-9_-]{1,32}$/.test(factor)
+    ) {
+      return c.json({ error: 'invalid_request' }, 400);
+    }
+    const userId = tf.service.openChallenge(challenge);
+    const user = userId === null ? undefined : await options.users.findById(userId);
+    if (!user) {
+      return c.json(
+        { error: 'invalid_challenge', message: 'Your sign-in expired. Enter your password again.' },
+        401,
+      );
+    }
+    const limited = attemptLimit(c, user);
+    if (limited) return limited;
+    const requirement = await tf.service.requirementFor(user);
+    if (!requirement.required || !requirement.factors.includes(factor)) {
+      return c.json({ error: 'invalid_request', message: 'That method is not available' }, 400);
+    }
+    if (!(await tf.service.verifyFactor(user, factor, code))) {
+      attemptFailed(c, user);
+      return c.json({ error: 'invalid_code', message: 'That code is not valid' }, 401);
+    }
+    byEmail.reset(attemptKeys(c, user).email);
+    return startSession(c, user);
+  });
+
+  /** Two-factor status of the signed-in user. */
+  routes.get('/2fa', async (c) => {
+    const auth = c.get('auth');
+    if (!auth) return bearerChallenge(c);
+    const tf = options.twoFactor;
+    if (!tf) return c.json({ error: 'not_implemented', message: TWO_FACTOR_NOT_CONFIGURED }, 501);
+    const status = await tf.service.status(auth.user.id);
+    return c.json({ ...status, setupRequired: await twoFactorSetupRequired(auth.user) });
+  });
+
+  /** Start set-up: needs the current password. The only response that ever contains the secret. */
+  routes.post('/2fa/setup', async (c) => {
+    const auth = sessionForWrite(c);
+    if (auth instanceof Response) return auth;
+    const tf = options.twoFactor;
+    if (!tf) return c.json({ error: 'not_implemented', message: TWO_FACTOR_NOT_CONFIGURED }, 501);
+    const body = await readJsonBody(c);
+    if (body instanceof Response) return body;
+    const refused = await proveCurrentPassword(c, auth.user, body.currentPassword);
+    if (refused) return refused;
+    byEmail.reset(attemptKeys(c, auth.user).email);
+    try {
+      return c.json(await tf.service.beginSetup(auth.user));
+    } catch (error) {
+      if (error instanceof TwoFactorAlreadyEnabledError) {
+        return c.json({ error: 'already_enabled', message: error.message }, 409);
+      }
+      throw error;
+    }
+  });
+
+  /** Finish set-up with one valid code. Returns the recovery codes, once. */
+  routes.post('/2fa/confirm', async (c) => {
+    const auth = sessionForWrite(c);
+    if (auth instanceof Response) return auth;
+    const tf = options.twoFactor;
+    if (!tf) return c.json({ error: 'not_implemented', message: TWO_FACTOR_NOT_CONFIGURED }, 501);
+    const body = await readJsonBody(c);
+    if (body instanceof Response) return body;
+    const { code } = body;
+    if (typeof code !== 'string' || code.length === 0 || code.length > 64) {
+      return c.json({ error: 'invalid_request', field: 'code', message: 'Enter the code' }, 400);
+    }
+    const limited = attemptLimit(c, auth.user);
+    if (limited) return limited;
+    const recoveryCodes = await tf.service.confirmSetup(auth.user.id, code);
+    if (!recoveryCodes) {
+      attemptFailed(c, auth.user);
+      return c.json(
+        { error: 'invalid_code', field: 'code', message: 'That code is not valid' },
+        400,
+      );
+    }
+    return c.json({ enabled: true, recoveryCodes });
+  });
+
+  /** Turn it off: needs the password and a current code (or a recovery code). Refused while administrators must have it. */
+  routes.post('/2fa/disable', async (c) => {
+    const auth = sessionForWrite(c);
+    if (auth instanceof Response) return auth;
+    const tf = options.twoFactor;
+    if (!tf) return c.json({ error: 'not_implemented', message: TWO_FACTOR_NOT_CONFIGURED }, 501);
+    const body = await readJsonBody(c);
+    if (body instanceof Response) return body;
+    const { code } = body;
+    const factor = body.factor ?? 'totp';
+    if (
+      typeof code !== 'string' ||
+      code.length === 0 ||
+      code.length > 64 ||
+      (factor !== 'totp' && factor !== 'recovery')
+    ) {
+      return c.json({ error: 'invalid_request', field: 'code', message: 'Enter the code' }, 400);
+    }
+    if (!(await tf.service.isEnabled(auth.user.id))) {
+      return c.json({ error: 'not_enabled' }, 409);
+    }
+    if (auth.user.role === 'administrator' && (await tf.requireForAdmins?.())) {
+      return c.json(
+        {
+          error: 'two_factor_required',
+          message: 'Administrators must use two-factor authentication on this site.',
+        },
+        403,
+      );
+    }
+    const refused = await proveCurrentPassword(c, auth.user, body.currentPassword);
+    if (refused) return refused;
+    if (!(await tf.service.verifyFactor(auth.user, factor, code))) {
+      attemptFailed(c, auth.user);
+      return c.json(
+        { error: 'invalid_code', field: 'code', message: 'That code is not valid' },
+        403,
+      );
+    }
+    byEmail.reset(attemptKeys(c, auth.user).email);
+    await tf.service.remove(auth.user.id);
+    return c.json({ enabled: false });
+  });
+
+  routes.get('/features', (c) =>
+    c.json({
+      passwordReset: options.passwordReset !== undefined,
+      twoFactor: options.twoFactor !== undefined,
+    }),
+  );
 
   routes.post('/password-reset', async (c) => {
     const reset = options.passwordReset;
@@ -567,6 +831,7 @@ export function clientIp(c: Context<AuthEnv>, trustProxy: boolean): string {
     if (forwarded) return forwarded;
   }
   const env = c.env as unknown as
-    { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
+    | { incoming?: { socket?: { remoteAddress?: string } } }
+    | undefined;
   return env?.incoming?.socket?.remoteAddress ?? 'unknown';
 }

@@ -100,6 +100,7 @@ describe('GET /api/v1/settings', () => {
       discourage_search_engines: false,
       permalink_structure: '/blog/:slug',
       api_public_read: false,
+      require_2fa_for_admins: false,
     });
   });
 
@@ -150,6 +151,7 @@ describe('PATCH /api/v1/settings', () => {
     [{ permalink_structure: '/:nope' }, 'permalink_structure'],
     [{ front_page_id: 8 }, 'front_page_id'],
     [{ api_public_read: 'yes' }, 'api_public_read'],
+    [{ require_2fa_for_admins: 'yes' }, 'require_2fa_for_admins'],
     [{ unknown_key: 1 }, 'unknown_key'],
   ])('refuses %j', async (body, field) => {
     const res = await call('PATCH', await signIn('admin'), body);

@@ -32,6 +32,8 @@ export interface Settings {
   discourage_search_engines: boolean;
   permalink_structure: string;
   api_public_read: boolean;
+  /** Administrators must turn on two-factor authentication before they can use the admin. */
+  require_2fa_for_admins: boolean;
 }
 
 export type SettingKey = keyof Settings;
@@ -45,6 +47,7 @@ export const SETTING_DEFAULTS: Readonly<Settings> = {
   discourage_search_engines: false,
   permalink_structure: DEFAULT_POST_PATTERN,
   api_public_read: false,
+  require_2fa_for_admins: false,
 };
 
 export const SETTING_KEYS = Object.keys(SETTING_DEFAULTS) as SettingKey[];
@@ -208,6 +211,7 @@ export class SettingsService {
         return value;
       case 'discourage_search_engines':
       case 'api_public_read':
+      case 'require_2fa_for_admins':
         return bool(key, value);
       case 'permalink_structure':
         return permalink(value);

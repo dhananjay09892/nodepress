@@ -294,6 +294,8 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
           users: options.users.service,
           capabilities: options.users.capabilities,
           ...(options.users.sessions ? { sessions: options.users.sessions } : {}),
+          // An administrator can reset another user's two-factor authentication.
+          ...(options.auth?.twoFactor ? { twoFactor: options.auth.twoFactor.service } : {}),
           ...(options.users.reassignContent
             ? { reassignContent: options.users.reassignContent }
             : {}),

@@ -31,6 +31,8 @@ const EXPECTED_TABLES = [
   'slug_redirects',
   'term_relations',
   'terms',
+  'two_factor',
+  'two_factor_recovery_codes',
   'users',
 ];
 
