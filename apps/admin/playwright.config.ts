@@ -25,6 +25,9 @@ export default defineConfig({
         COOKIE_SECURE: 'false',
         ADMIN_EMAIL: 'admin@example.test',
         ADMIN_PASSWORD: 'e2e-test-password-1',
+        // Password reset needs "real" mail and a public address: mail goes to a file the test reads.
+        SITE_URL: `http://localhost:${PORT}`,
+        MAIL_OUTBOX_FILE: './e2e-mail.jsonl',
       },
     },
     {

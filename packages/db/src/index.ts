@@ -259,6 +259,12 @@ export {
   type ApiTokensTableStore,
 } from './api-tokens-store.js';
 export {
+  createPasswordResetsStore,
+  type PasswordResetRow,
+  type NewPasswordResetRow,
+  type PasswordResetsTableStore,
+} from './password-resets-store.js';
+export {
   createContentStore,
   type ContentRow,
   type NewContentRow,

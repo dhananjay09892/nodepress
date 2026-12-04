@@ -30,7 +30,9 @@ import {
   createRedirects,
   createContactForm,
   checkMailUrl,
+  createPasswordResetService,
   isEmailAddress,
+  isLogMailAdapter,
   createDiskPageCache,
   createMemoryPageCache,
   createPageCache,
@@ -48,6 +50,7 @@ import {
   migrationStatus,
   createMediaStore,
   createOptionsStore,
+  createPasswordResetsStore,
   createContactSubmissionsStore,
   createPluginsStore,
   createSessionsStore,
@@ -62,6 +65,7 @@ import seoPlugin from '@nodepress/plugin-seo';
 import { createApp } from './app.js';
 import { registerBuiltInDatabasePlugins } from './builtin-plugins.js';
 import { createBodyRenderer } from './body.js';
+import { cleanSiteUrl } from './feeds.js';
 import { createInstaller, type Installer } from './installer.js';
 import { createMailFromEnv } from './mail-setup.js';
 import { buildHealthChecks, recordMailResults } from './health-checks.js';
@@ -370,10 +374,10 @@ const contactTo = process.env.CONTACT_TO;
 if (contactTo && !isEmailAddress(contactTo)) {
   np.logger.warn('CONTACT_TO is not a plain email address; contact messages will not be emailed.');
 }
-// The mail adapter remembers whether its last send worked, for the Site health screen.
-const mailRecorder = recordMailResults(
-  await createMailFromEnv(process.env, np.logger.child('mail')),
-);
+const mail = await createMailFromEnv(process.env, np.logger.child('mail'));
+// The mail adapter remembers whether its last send worked, for the Site health screen. `mail`
+// stays the original adapter because isLogMailAdapter() recognises it by identity.
+const mailRecorder = recordMailResults(mail);
 const contact = createContactForm({
   store: createContactSubmissionsStore(database),
   secret: process.env.CONTACT_SECRET || randomBytes(32).toString('hex'),
@@ -381,6 +385,26 @@ const contact = createContactForm({
   mail: mailRecorder.adapter,
   logger: np.logger.child('contact'),
 });
+const resetBaseUrl = cleanSiteUrl(process.env.SITE_URL);
+const passwordReset =
+  resetBaseUrl && !isLogMailAdapter(mail)
+    ? createPasswordResetService({
+        store: createPasswordResetsStore(database),
+        users,
+        hooks: np.hooks,
+        mail: mailRecorder.adapter,
+        baseUrl: resetBaseUrl,
+        destroySessions: (userId) => sessions.destroyAllForUser(userId),
+        siteName: () => siteName,
+        logger: np.logger.child('password-reset'),
+      })
+    : undefined;
+if (!passwordReset) {
+  np.logger.info(
+    'Password reset by email is off: it needs MAIL_URL, MAIL_FROM and SITE_URL (the public address of the site).',
+  );
+}
+
 // Security headers are on by default. CONTENT_SECURITY_POLICY replaces the default policy ("off"
 // sends none, for a reverse proxy that sets its own); HSTS=off never sends Strict-Transport-Security.
 const cspSetting = process.env.CONTENT_SECURITY_POLICY;
@@ -559,6 +583,9 @@ const app = createApp(np, database, {
     users,
     sessions,
     apiTokens,
+    // "Forgot password" needs real email and a fixed public address for the link (never taken
+    // from the request, whose Host header an attacker controls).
+    ...(passwordReset ? { passwordReset: { service: passwordReset } } : {}),
     // Cookies are Secure by default; set COOKIE_SECURE=false only for plain-HTTP local development.
     secureCookies: process.env.COOKIE_SECURE !== 'false',
     trustProxy: process.env.TRUST_PROXY === 'true',
