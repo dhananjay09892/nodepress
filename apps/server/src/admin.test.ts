@@ -104,3 +104,39 @@ describe('admin app hosting', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('admin app language', () => {
+  async function appWith(locale: () => string | Promise<string>) {
+    await writeFile(join(dir, 'index.html'), '<!doctype html><html lang="en"><title>Admin</title>');
+    const np = createNodePress({ logger: silentLogger });
+    return createApp(np, database, { admin: { dir }, locale });
+  }
+
+  it('writes the site language and direction into <html>', async () => {
+    const de = await appWith(() => 'de');
+    expect(await (await de.request(`${BASE}/admin/`)).text()).toContain(
+      '<html lang="de" dir="ltr">',
+    );
+    const ar = await appWith(async () => 'ar-EG');
+    expect(await (await ar.request(`${BASE}/admin/login`)).text()).toContain(
+      '<html lang="ar-EG" dir="rtl">',
+    );
+  });
+
+  it('falls back to en for a bad or failing locale and never lets markup through', async () => {
+    for (const locale of [
+      () => '"><script>',
+      () => '',
+      () => Promise.reject(new Error('db down')),
+    ]) {
+      const html = await (await (await appWith(locale)).request(`${BASE}/admin/`)).text();
+      expect(html).toContain('<html lang="en" dir="ltr">');
+      expect(html).not.toContain('<script>');
+    }
+  });
+
+  it('leaves index.html alone without a locale source', async () => {
+    await writeFile(join(dir, 'index.html'), '<!doctype html><html lang="fr"><title>Admin</title>');
+    expect(await (await app.request(`${BASE}/admin/`)).text()).toContain('<html lang="fr">');
+  });
+});

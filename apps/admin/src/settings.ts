@@ -5,6 +5,7 @@ export interface SettingsValues {
   site_title: string;
   tagline: string;
   timezone: string;
+  locale: string;
   front_page_id: number | null;
   posts_per_page: number;
   discourage_search_engines: boolean;
@@ -16,7 +17,7 @@ export type SettingsSection = 'general' | 'reading' | 'permalinks';
 
 /** Which settings each screen edits, so saving one screen never sends another's values. */
 export const SECTION_KEYS: Record<SettingsSection, readonly (keyof SettingsValues)[]> = {
-  general: ['site_title', 'tagline', 'timezone'],
+  general: ['site_title', 'tagline', 'timezone', 'locale'],
   reading: ['front_page_id', 'posts_per_page', 'discourage_search_engines', 'api_public_read'],
   permalinks: ['permalink_structure'],
 };
@@ -98,6 +99,7 @@ export interface SettingsDraft {
   site_title: string;
   tagline: string;
   timezone: string;
+  locale: string;
   front_page_id: string; // '' = latest posts
   posts_per_page: string;
   discourage_search_engines: boolean;
@@ -134,6 +136,9 @@ export function diffSettings(
         break;
       case 'timezone':
         value = draft.timezone;
+        break;
+      case 'locale':
+        value = draft.locale;
         break;
       case 'front_page_id':
         value = draft.front_page_id === '' ? null : Number(draft.front_page_id);

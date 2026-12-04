@@ -26,7 +26,7 @@ import { RateLimiter } from '@nodepress/core';
 import type { ContentMetaTableStore, DatabaseHandle } from '@nodepress/db';
 import { Hono, type Context } from 'hono';
 import { createAdminExtensionsRoutes } from './admin-extensions-api.js';
-import { createAdminHandler } from './admin.js';
+import { createAdminHandler, htmlLanguage } from './admin.js';
 import { createAuth, type AuthEnv, type AuthOptions } from './auth.js';
 import { createBackupRoutes, type BackupRoutesOptions } from './backup-api.js';
 import { createContactRoutes, type ContactRoutesOptions } from './contact-api.js';
@@ -154,6 +154,11 @@ export interface AppOptions {
   installer?: Installer;
   /** The name of the site, read when a page is drawn. Defaults to `np.config.siteName`. */
   siteName?: () => string;
+  /**
+   * The site's language (the `locale` setting), read when a page is drawn. It becomes
+   * `<html lang dir>` of the admin app and `locale` / `dir` of theme templates. Default `en`.
+   */
+  locale?: () => string | Promise<string>;
   /**
    * Enables `/api/v1/menus` and `/api/v1/menu-locations` (needs `auth`): build navigation menus
    * and assign them to the active theme's menu locations, `edit_theme_options` only. With
@@ -447,7 +452,10 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
     app.get('/themes/:name/assets/*', createThemeAssetsHandler(options.themes.service));
   }
   if (options.admin) {
-    const admin = createAdminHandler(options.admin);
+    const admin = createAdminHandler({
+      ...options.admin,
+      ...(options.locale ? { locale: options.locale } : {}),
+    });
     app.get('/admin', admin);
     app.get('/admin/*', admin);
   }
@@ -668,8 +676,11 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
           return undefined;
         },
       );
+      const { locale, dir } = await htmlLanguage(options.locale, np.logger);
       return await renderTemplate(template.component, {
         siteName,
+        locale,
+        dir,
         path,
         status,
         ...(meta ? { meta } : {}),

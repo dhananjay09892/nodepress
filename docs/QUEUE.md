@@ -548,6 +548,13 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Depends on: N14, N23
 - Scope: PLAN.md promises an i18n-ready core. Add a tiny message catalog in `@nodepress/sdk` (`t(key, params)` with ICU-style plurals through `Intl.PluralRules`, no new dependency), JSON catalogs per locale loaded from `packages/*/locales`, a `locale` setting (General settings screen) and a per-user locale, `<html lang>` and `dir` set from it, and `en` as the fallback for any missing key. Move the strings of the login screen, the shell, the post list and Aurora's fixed texts (skip link, search, 404, pagination) into catalogs, and add a second locale (`de`) to prove the path. Plugins and themes can ship their own catalogs through `locales` in their manifest. A test fails if a locale has keys the `en` catalog lacks or placeholders that do not match.
 - Done when: unit tests cover plural rules, fallback and the placeholder check; the admin and Aurora render in `de` in a test; `docs/features/i18n.md` explains how to add a locale.
+- First slice (delivered): the catalog engine in `@nodepress/sdk/i18n`, the `locale` setting and its General settings field, `<html lang dir>` for the admin and theme templates (`TemplateProps.locale` / `dir`), the `de` catalogs, the login screen, the shell and Aurora's fixed texts (skip link, navigation labels, 404, front page headings, footer). The post list and the other admin screens, the per-user locale, the `locales` manifest field and Aurora's search and pagination texts are split off as N102.
+
+### N102 · Translatable core strings: remaining screens, per-user locale, plugin catalogs
+
+- Depends on: N86
+- Scope: follow-up to N86, which delivered the catalog engine, the `locale` setting, `<html lang dir>`, the `de` catalogs and the login screen, shell and Aurora's fixed texts. Move the strings of the post list (`ContentList.tsx`) and of every other admin screen into `apps/admin/src/locales`, plus Aurora's search and pagination texts once they exist (N80, N81), keeping the existing end-to-end tests green in `en`. Add a per-user locale (a profile field that overrides the site setting in the admin). Plugins and themes ship catalogs through a `locales` folder named in `plugin.json` / `theme.json`; the server loads and validates them and `t()` reads them next to the core catalogs. Add the keys to a lint-style test that fails when a screen contains a hard-coded English label.
+- Done when: unit tests cover the per-user override and the manifest loader (including a malformed catalog that is skipped without taking the site down); the admin renders its main screens in `de` in a test; `docs/features/i18n.md` is updated.
 
 ### N87 · Site health screen
 
