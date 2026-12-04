@@ -85,6 +85,33 @@ export const passwordResets = sqliteTable(
   (t) => [index('password_resets_user_idx').on(t.userId)],
 );
 
+/** One row per user who started setting up two-factor authentication (`enabledAt` null until confirmed). */
+export const twoFactor = sqliteTable('two_factor', {
+  userId: integer('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** The TOTP secret, AES-256-GCM encrypted with a key derived from the server secret. */
+  secretEnc: text('secret_enc').notNull(),
+  enabledAt: integer('enabled_at', { mode: 'timestamp_ms' }),
+  /** The last accepted time step; a code for this step or an earlier one is refused. */
+  lastStep: integer('last_step'),
+  createdAt: timestamps.createdAt,
+});
+
+export const twoFactorRecoveryCodes = sqliteTable(
+  'two_factor_recovery_codes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Keyed hash of the code; the code itself is never stored. */
+    codeHash: text('code_hash').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [uniqueIndex('two_factor_recovery_codes_user_hash_unique').on(t.userId, t.codeHash)],
+);
+
 export const content = sqliteTable(
   'content',
   {

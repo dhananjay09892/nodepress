@@ -106,6 +106,12 @@ describe('schema parity (SQLite ↔ PostgreSQL)', () => {
     expectTypeOf<typeof pg.passwordResets.$inferSelect>().toEqualTypeOf<
       typeof sqlite.passwordResets.$inferSelect
     >();
+    expectTypeOf<typeof pg.twoFactor.$inferSelect>().toEqualTypeOf<
+      typeof sqlite.twoFactor.$inferSelect
+    >();
+    expectTypeOf<typeof pg.twoFactorRecoveryCodes.$inferSelect>().toEqualTypeOf<
+      typeof sqlite.twoFactorRecoveryCodes.$inferSelect
+    >();
     expectTypeOf<typeof pg.content.$inferSelect>().toEqualTypeOf<
       typeof sqlite.content.$inferSelect
     >();

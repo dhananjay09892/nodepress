@@ -47,6 +47,7 @@ const BASE = 'http://localhost';
 /** Routes anyone may call without signing in. Everything else must answer 401. */
 const PUBLIC = new Set([
   'POST /api/v1/auth/login',
+  'POST /api/v1/auth/login/2fa',
   'POST /api/v1/auth/logout',
   'GET /api/v1/auth/features',
   'POST /api/v1/auth/password-reset',

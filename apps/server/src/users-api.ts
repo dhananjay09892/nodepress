@@ -17,6 +17,8 @@ export interface UserRoutesOptions {
   capabilities: Capabilities;
   /** Ends every session of a user: after a password reset and when the user is deleted. */
   sessions?: { destroyAllForUser(userId: number): Promise<number> };
+  /** Enables `DELETE /:id/2fa`, which switches off another user's two-factor authentication (`edit_users`). */
+  twoFactor?: { remove(userId: number): Promise<boolean> };
   /** Moves a user's content to another user (or to nobody) when the user is deleted. */
   reassignContent?: (fromId: number, toId: number | null) => Promise<number>;
 }
@@ -148,6 +150,18 @@ export function createUserRoutes(auth: Auth, options: UserRoutesOptions): Hono<A
     const id = parseId(c);
     const user = id === null ? undefined : await users.findById(id);
     return user ? c.json({ user: publicUser(user) }) : c.json({ error: 'not_found' }, 404);
+  });
+
+  // For someone who lost their device and recovery codes. Their sessions stay; they sign in
+  // with the password alone and can set 2FA up again.
+  routes.delete('/:id/2fa', async (c) => {
+    if (!options.twoFactor) return c.json({ error: 'not_found' }, 404);
+    if (!(await allowed(c, 'edit_users'))) return c.json({ error: 'forbidden' }, 403);
+    const id = parseId(c);
+    const user = id === null ? undefined : await users.findById(id);
+    if (id === null || !user) return c.json({ error: 'not_found' }, 404);
+    const hadTwoFactor = await options.twoFactor.remove(id);
+    return c.json({ user: publicUser(user), twoFactorReset: hadTwoFactor });
   });
 
   routes.patch('/:id', async (c) => {

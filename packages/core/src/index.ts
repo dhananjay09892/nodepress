@@ -591,6 +591,41 @@ export {
   type PasswordResetServiceOptions,
 } from './password-reset.js';
 export {
+  TwoFactorService,
+  TwoFactorAlreadyEnabledError,
+  createTwoFactorService,
+  TWO_FACTOR_CHALLENGE_TTL_MS,
+  BUILT_IN_FACTORS,
+  type TwoFactorStore,
+  type TwoFactorRecord,
+  type TwoFactorRequirement,
+  type TwoFactorVerifyContext,
+  type TwoFactorServiceOptions,
+  type TwoFactorStatus,
+} from './two-factor.js';
+export {
+  TOTP_PERIOD_SECONDS,
+  TOTP_DIGITS,
+  base32Encode,
+  base32Decode,
+  generateTotpSecret,
+  hotp,
+  totpStep,
+  totpCode,
+  verifyTotp,
+  buildOtpauthUri,
+  type TotpAlgorithm,
+  type TotpOptions,
+  type VerifyTotpOptions,
+} from './totp.js';
+export {
+  RECOVERY_CODE_COUNT,
+  generateRecoveryCodes,
+  normalizeRecoveryCode,
+  hashRecoveryCode,
+} from './recovery-codes.js';
+export { MIN_SERVER_SECRET_LENGTH, deriveKey, sealSecret, openSecret } from './secret-box.js';
+export {
   exportSite,
   importSite,
   BackupError,
