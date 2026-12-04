@@ -6,6 +6,7 @@ import {
   verifyCsrfToken,
   type ApiToken,
   type ApiTokensService,
+  type PasswordResetService,
   type SessionRecord,
   type SessionsService,
   type User,
@@ -45,6 +46,17 @@ export interface AuthOptions {
   loginLimitByIp?: RateLimiter;
   /** Failed logins allowed per email per window (default 5 per 15 minutes). */
   loginLimitByEmail?: RateLimiter;
+  /**
+   * Enables "forgot password" (`/api/v1/auth/password-reset`). Without it those endpoints answer
+   * 501, which is also what the admin uses to hide the link.
+   */
+  passwordReset?: {
+    service: Pick<PasswordResetService, 'request' | 'confirm'>;
+    /** Requests allowed per client address per hour (default 10). */
+    limitByIp?: RateLimiter;
+    /** Requests allowed per email address per hour (default 3). */
+    limitByEmail?: RateLimiter;
+  };
   /** Extra origins (for example an admin served from another host) allowed to send cookie-authenticated writes. */
   allowedOrigins?: string[];
 }
@@ -53,6 +65,9 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const CSRF_HEADER = 'x-csrf-token';
 const MAX_BODY_BYTES = 8 * 1024;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const RESET_WINDOW_MS = 60 * 60 * 1000;
+const RESET_NOT_CONFIGURED =
+  'Password reset by email is not set up on this site. The administrator needs to set MAIL_URL, MAIL_FROM and SITE_URL.';
 
 export interface Auth {
   /** Routes for `/api/v1/auth` (login, logout, me). */
@@ -81,6 +96,11 @@ export function createAuth(options: AuthOptions): Auth {
   const byIp = options.loginLimitByIp ?? new RateLimiter({ max: 20, windowMs: LOGIN_WINDOW_MS });
   const byEmail =
     options.loginLimitByEmail ?? new RateLimiter({ max: 5, windowMs: LOGIN_WINDOW_MS });
+  const resetByIp =
+    options.passwordReset?.limitByIp ?? new RateLimiter({ max: 10, windowMs: RESET_WINDOW_MS });
+  const resetByEmail =
+    options.passwordReset?.limitByEmail ?? new RateLimiter({ max: 3, windowMs: RESET_WINDOW_MS });
+  const resetConfirmByIp = new RateLimiter({ max: 20, windowMs: LOGIN_WINDOW_MS });
   const allowedOrigins = new Set((options.allowedOrigins ?? []).map((o) => o.toLowerCase()));
 
   const loadSession: MiddlewareHandler<AuthEnv> = async (c, next) => {
@@ -278,6 +298,79 @@ export function createAuth(options: AuthOptions): Auth {
     });
   });
 
+  routes.get('/features', (c) => c.json({ passwordReset: options.passwordReset !== undefined }));
+
+  routes.post('/password-reset', async (c) => {
+    const reset = options.passwordReset;
+    if (!reset) return c.json({ error: 'not_implemented', message: RESET_NOT_CONFIGURED }, 501);
+    const body = await readJsonBody(c);
+    if (body instanceof Response) return body;
+    const { email } = body as { email?: unknown };
+    if (typeof email !== 'string' || email.length === 0 || email.length > 254) {
+      return c.json({ error: 'invalid_request' }, 400);
+    }
+    // Every request counts, whether or not the address exists, so the limit tells nothing.
+    const ipKey = `ip:${clientIp(c, options.trustProxy ?? false)}`;
+    const emailKey = `email:${email.trim().toLowerCase()}`;
+    const blocked = [resetByIp.check(ipKey), resetByEmail.check(emailKey)].filter(
+      (l) => !l.allowed,
+    );
+    if (blocked.length > 0) {
+      const wait = Math.max(...blocked.map((l) => l.retryAfterMs));
+      c.header('Retry-After', String(Math.max(1, Math.ceil(wait / 1000))));
+      return c.json({ error: 'rate_limited' }, 429);
+    }
+    resetByIp.fail(ipKey);
+    resetByEmail.fail(emailKey);
+    // Done after answering, so the response time does not show whether the address exists.
+    // `request` never rejects (it logs its own failures).
+    void reset.service.request(email);
+    return c.json(
+      {
+        message: 'If that address belongs to an account, an email with a reset link is on its way.',
+      },
+      202,
+    );
+  });
+
+  routes.post('/password-reset/confirm', async (c) => {
+    const reset = options.passwordReset;
+    if (!reset) return c.json({ error: 'not_implemented', message: RESET_NOT_CONFIGURED }, 501);
+    const body = await readJsonBody(c);
+    if (body instanceof Response) return body;
+    const { token, password } = body as { token?: unknown; password?: unknown };
+    if (
+      typeof token !== 'string' ||
+      token.length > 200 ||
+      typeof password !== 'string' ||
+      password.length === 0 ||
+      password.length > MAX_PASSWORD_LENGTH
+    ) {
+      return c.json(
+        {
+          error: 'invalid_request',
+          message: `password must be 1 to ${MAX_PASSWORD_LENGTH} characters`,
+        },
+        400,
+      );
+    }
+    const ipKey = `ip:${clientIp(c, options.trustProxy ?? false)}`;
+    const limit = resetConfirmByIp.check(ipKey);
+    if (!limit.allowed) {
+      c.header('Retry-After', String(Math.max(1, Math.ceil(limit.retryAfterMs / 1000))));
+      return c.json({ error: 'rate_limited' }, 429);
+    }
+    const outcome = await reset.service.confirm(token, password);
+    if (outcome !== 'ok') {
+      resetConfirmByIp.fail(ipKey);
+      return c.json(
+        { error: 'invalid_token', message: 'This reset link is invalid or has expired.' },
+        400,
+      );
+    }
+    return c.json({ ok: true });
+  });
+
   routes.post('/logout', async (c) => {
     const auth = c.get('auth');
     if (auth) {
@@ -421,6 +514,24 @@ export function createAuth(options: AuthOptions): Auth {
   });
 
   return { routes, loadSession, requireAuth, originGuard, authenticate, tokenRoutes, cookieName };
+}
+
+/** The parsed JSON object of a request, or the error response to send instead. */
+async function readJsonBody(c: Context<AuthEnv>): Promise<Record<string, unknown> | Response> {
+  const type = c.req.header('content-type') ?? '';
+  if (!type.toLowerCase().startsWith('application/json')) {
+    return c.json({ error: 'unsupported_media_type' }, 415);
+  }
+  const raw = await c.req.text();
+  if (raw.length > MAX_BODY_BYTES) return c.json({ error: 'payload_too_large' }, 413);
+  try {
+    const body: unknown = JSON.parse(raw);
+    return typeof body === 'object' && body !== null && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : c.json({ error: 'invalid_request' }, 400);
+  } catch {
+    return c.json({ error: 'invalid_json' }, 400);
+  }
 }
 
 function publicToken(token: ApiToken) {
