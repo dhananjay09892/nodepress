@@ -575,6 +575,27 @@ export {
   type ContactSubmissionStore,
 } from './contact-form.js';
 export {
+  PrivacyService,
+  PrivacyError,
+  createPrivacyService,
+  parseRetentionDays,
+  hashSubject,
+  PRIVACY_RETENTION_JOB,
+  RETENTION_OPTION,
+  MAX_RETENTION_DAYS,
+  type PrivacyAction,
+  type PrivacyApiToken,
+  type PrivacyAuditEntry,
+  type PrivacyAuditStore,
+  type NewPrivacyAuditEntry,
+  type PrivacyContactMessage,
+  type PrivacyContentItem,
+  type PrivacyErasure,
+  type PrivacyExport,
+  type PrivacyPorts,
+  type PrivacyUser,
+} from './privacy.js';
+export {
   createMemoryMailAdapter,
   createLogMailAdapter,
   createSmtpMailAdapter,

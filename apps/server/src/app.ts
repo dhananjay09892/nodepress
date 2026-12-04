@@ -36,6 +36,7 @@ import { createTaxonomyRoutes } from './taxonomy-api.js';
 import { createMediaRoutes, createUploadsHandler } from './media.js';
 import { createMenuLocationsRoutes, createMenusRoutes } from './menus-api.js';
 import { createImportRoutes, type ImportRoutesOptions } from './import-api.js';
+import { createPrivacyRoutes, type PrivacyRoutesOptions } from './privacy-api.js';
 import { createHealthRoutes, type HealthRoutesOptions } from './health-api.js';
 import { createRedirectsRoutes, type RedirectsRoutesOptions } from './redirects-api.js';
 import { createPluginRouteDispatcher, type PluginRoutesApiOptions } from './plugin-routes-api.js';
@@ -236,6 +237,12 @@ export interface AppOptions {
    * with spam protection, and the stored messages for `manage_options`.
    */
   contact?: ContactRoutesOptions;
+  /**
+   * Enables `/api/v1/privacy` (needs `auth`): export and erase the personal data stored about an
+   * email address, the audit log of those requests and the contact retention setting,
+   * `manage_options` only.
+   */
+  privacy?: PrivacyRoutesOptions;
   /** Enables `/api/v1/webhooks` (needs `auth`): manage webhooks, `manage_options` only. */
   webhooks?: { service: WebhookService; capabilities: Capabilities };
   /**
@@ -445,6 +452,9 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
           ...options.backup,
         }),
       );
+    }
+    if (options.privacy) {
+      app.route('/api/v1/privacy', createPrivacyRoutes(auth, options.privacy));
     }
     if (options.contact) {
       app.route('/api/v1/contact', createContactRoutes(auth, options.contact));
