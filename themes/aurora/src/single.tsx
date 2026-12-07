@@ -12,6 +12,25 @@ export default function Single(page: TemplateProps) {
         <header>
           <h1>{title}</h1>
           <PostDate date={page.content?.publishedAt} />
+          {page.author ? (
+            <p class="np-aurora-byline">
+              By{' '}
+              {page.author.url ? (
+                <a href={page.author.url}>{page.author.name}</a>
+              ) : (
+                page.author.name
+              )}
+            </p>
+          ) : null}
+          {page.terms && page.terms.length > 0 ? (
+            <ul class="np-aurora-terms" aria-label="Filed under">
+              {page.terms.map((term) => (
+                <li>
+                  <a href={term.url}>{term.name}</a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </header>
         {page.content?.excerpt ? <p class="np-aurora-lead">{page.content.excerpt}</p> : null}
         {page.html ? <div class="np-aurora-prose">{raw(page.html)}</div> : null}

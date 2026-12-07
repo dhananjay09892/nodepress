@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type {
+  ArchivePageData,
   Capabilities,
   Content,
   ContentService,
@@ -41,6 +42,12 @@ import { createRedirectsRoutes, type RedirectsRoutesOptions } from './redirects-
 import { createPluginRouteDispatcher, type PluginRoutesApiOptions } from './plugin-routes-api.js';
 import { createPluginRoutes, type PluginRoutesOptions } from './plugins-api.js';
 import { createWidgetsRoutes } from './widgets-api.js';
+import {
+  archiveMeta,
+  builtinArchivePage,
+  createArchives,
+  type ArchivesOptions,
+} from './archives.js';
 import { buildMeta, filterMeta } from './meta.js';
 import {
   builtinSearchPage,
@@ -204,7 +211,15 @@ export interface AppOptions {
    * Serves `/sitemap.xml` and `/feed.xml`. Needs `permalinks`. `siteUrl` is the public address
    * used in absolute links; without it the request's own origin is used.
    */
-  feeds?: Omit<FeedRoutesOptions, 'permalinks'>;
+  feeds?: Omit<FeedRoutesOptions, 'permalinks' | 'archivePaths'>;
+  /**
+   * Enables category, tag, custom taxonomy (`/<taxonomy>/:slug`) and author (`/author/:id-or-name`)
+   * archives, paged at `.../page/N`. Needs `permalinks`. Published items only, newest first; an
+   * unknown term is a 404. Drawn by the theme's `taxonomy-{name}` → `taxonomy` → `archive` →
+   * `index` (terms) or `author` → `archive` → `index` templates. Also lists the terms and authors
+   * that have content in the sitemap and gives posts term and author links.
+   */
+  archives?: Omit<ArchivesOptions, 'permalinks'>;
   /**
    * Browser security headers sent on every response (Content-Security-Policy, nosniff, frame and
    * referrer policies, HSTS over HTTPS). On by default; see `securityHeaders` for the options.
@@ -584,6 +599,11 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
     });
   }
 
+  const archives =
+    options.archives && permalinks
+      ? createArchives({ ...options.archives, permalinks })
+      : undefined;
+
   type PageRoute =
     | { kind: 'content'; content: Content }
     | { kind: 'not_found' }
@@ -597,6 +617,7 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
     status: 200 | 404,
     requestUrl: string,
     tagline: string,
+    archive?: ArchivePageData,
   ): Promise<MetaTags> {
     const base =
       cleanSiteUrl(options.themes?.siteUrl ?? options.feeds?.siteUrl) ?? new URL(requestUrl).origin;
@@ -605,7 +626,7 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
       content && options.themes?.featuredImage
         ? await options.themes.featuredImage(content).catch(() => undefined)
         : undefined;
-    const built = buildMeta({
+    let built = buildMeta({
       base,
       path,
       status,
@@ -615,6 +636,7 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
       image,
       hasFeed: Boolean(options.feeds && permalinks),
     });
+    if (archive) built = archiveMeta(built, archive, siteName);
     const fields =
       content && options.themes?.customFields
         ? await options.themes.customFields(content).catch(() => undefined)
@@ -640,6 +662,8 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
     status: 200 | 404,
     requestUrl: string,
     preview?: Record<string, unknown>,
+    // A term or author archive: `route` is then only a placeholder (`not_found`, status 200).
+    archive?: { target: TemplateTarget; data: ArchivePageData },
   ): Promise<string | undefined> {
     if (!themes?.service.active) return undefined;
     const target: TemplateTarget =
@@ -651,7 +675,7 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
             ? { kind: 'search' }
             : { kind: 'not_found' };
     try {
-      const template = await themes.service.resolve(target);
+      const template = await themes.service.resolve(archive?.target ?? target);
       const theme = themes.service.active;
       if (!template || !theme) return undefined;
       let html: string | undefined;
@@ -672,6 +696,9 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
             )
           : undefined;
       const tagline = themes.tagline ? await themes.tagline() : '';
+      // Term links and the byline of a single item; optional, `byline()` never throws.
+      const byline =
+        route.kind === 'content' && archives ? await archives.byline(route.content) : undefined;
       const settings = await currentThemeSettings(theme, preview);
       const css = await themeStyle(settings);
       const settingsCssUrl = css
@@ -701,12 +728,18 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
             })
         : {};
       // The SEO tags are optional too: a failure here shows the page without them.
-      const meta = await buildPageMeta(route, path, siteName, status, requestUrl, tagline).catch(
-        (error: unknown) => {
-          np.logger.warn(`Meta tags could not be built for ${path}: ${String(error)}`);
-          return undefined;
-        },
-      );
+      const meta = await buildPageMeta(
+        route,
+        path,
+        siteName,
+        status,
+        requestUrl,
+        tagline,
+        archive?.data,
+      ).catch((error: unknown) => {
+        np.logger.warn(`Meta tags could not be built for ${path}: ${String(error)}`);
+        return undefined;
+      });
       const { locale, dir } = await htmlLanguage(options.locale, np.logger);
       return await renderTemplate(template.component, {
         siteName,
@@ -719,6 +752,9 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
         ...(route.kind === 'search' ? { search: route.data } : {}),
         ...(html !== undefined ? { html } : {}),
         ...(posts ? { posts } : {}),
+        ...(archive ? { archive: archive.data } : {}),
+        ...(byline?.terms ? { terms: byline.terms } : {}),
+        ...(byline?.author ? { author: byline.author } : {}),
         tagline,
         settings,
         ...(settingsCssUrl ? { settingsCssUrl } : {}),
@@ -738,7 +774,39 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
   }
 
   if (options.feeds && permalinks) {
-    app.route('/', createFeedRoutes({ ...options.feeds, permalinks }));
+    app.route(
+      '/',
+      createFeedRoutes({
+        ...options.feeds,
+        permalinks,
+        ...(archives ? { archivePaths: () => archives.sitemapPaths() } : {}),
+      }),
+    );
+  }
+
+  // Term and author archives. Registered before the content resolver; anything that is not an
+  // archive (or an unknown custom-taxonomy term) falls through to it, and an unknown category,
+  // tag or author falls through to its 404 page.
+  if (archives) {
+    app.get('*', async (c, next) => {
+      const result = await archives.resolve(c.req.path).catch((error: unknown) => {
+        np.logger.warn(`Archive could not be read for ${c.req.path}: ${String(error)}`);
+        return { kind: 'none' as const };
+      });
+      if (result.kind !== 'archive') return next();
+      const siteName = currentSiteName();
+      const themed = await renderThemed(
+        { kind: 'not_found' },
+        c.req.path,
+        siteName,
+        200,
+        c.req.url,
+        await previewOverrides(c),
+        { target: result.target, data: result.data },
+      );
+      const html = themed ?? builtinArchivePage(siteName, result.data);
+      return c.html(await np.hooks.applyFilters('render:html', html, { path: c.req.path }));
+    });
   }
 
   // The front page: drawn by the theme's `front` (or `index`) template; the built-in page below

@@ -101,6 +101,7 @@ describe('GET /api/v1/settings', () => {
       discourage_search_engines: false,
       permalink_structure: '/blog/:slug',
       api_public_read: false,
+      author_archives: true,
     });
   });
 

@@ -454,6 +454,7 @@ export {
   type ThemeManifest,
   type ThemeServiceOptions,
 } from './themes.js';
+export type { ArchivePageData, AuthorLink, TermLink } from './archives.js';
 export {
   PLUGIN_PERMISSIONS,
   MAX_PLUGIN_MANIFEST_BYTES,
