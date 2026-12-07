@@ -29,6 +29,9 @@ import {
   createWebhookService,
   createRedirects,
   createContactForm,
+  createPrivacyService,
+  PRIVACY_RETENTION_JOB,
+  RETENTION_OPTION,
   checkMailUrl,
   createPasswordResetService,
   isEmailAddress,
@@ -52,6 +55,7 @@ import {
   createOptionsStore,
   createPasswordResetsStore,
   createContactSubmissionsStore,
+  createPrivacyAuditStore,
   createPluginsStore,
   createSessionsStore,
   createSlugRedirectsStore,
@@ -385,6 +389,50 @@ const contact = createContactForm({
   mail: mailRecorder.adapter,
   logger: np.logger.child('contact'),
 });
+// Personal data tools (docs/features/privacy-tools.md): export and erase by email address, and a
+// daily job that deletes contact messages older than the `contact_retention_days` option.
+const contactStore = createContactSubmissionsStore(database);
+const privacy = createPrivacyService({
+  users: {
+    findByEmail: (email) => users.findByEmail(email),
+    anonymise: (id) => users.anonymise(id),
+  },
+  content: {
+    async listByAuthor(userId) {
+      const items = [];
+      for (let offset = 0; ; offset += 200) {
+        const page = await contentStore.list({ authorId: userId, limit: 200, offset });
+        items.push(...page);
+        if (page.length < 200) return items;
+      }
+    },
+    detachAuthor: (userId) => contentStore.reassignAuthor(userId, null),
+  },
+  tokens: {
+    list: (userId) => apiTokens.list(userId),
+    revokeAll: (userId) => apiTokens.revokeAllForUser(userId),
+  },
+  sessions,
+  contact: {
+    findByEmail: (email) => contactStore.listByEmail(email),
+    deleteByEmail: (email) => contactStore.deleteByEmail(email),
+    deleteOlderThan: (before) => contactStore.deleteOlderThan(before),
+  },
+  audit: createPrivacyAuditStore(database),
+  notify: (entry) => np.hooks.doAction('privacy:action', entry),
+});
+jobs.registerJob({
+  type: PRIVACY_RETENTION_JOB,
+  handler: async () => {
+    await privacy.runRetention(await options.get(RETENTION_OPTION, 0));
+  },
+});
+void jobs.enqueue(PRIVACY_RETENTION_JOB).catch((error) => np.logger.warn(String(error)));
+const retentionTimer = setInterval(
+  () => void jobs.enqueue(PRIVACY_RETENTION_JOB).catch((error) => np.logger.warn(String(error))),
+  24 * 60 * 60 * 1000,
+);
+retentionTimer.unref();
 const resetBaseUrl = cleanSiteUrl(process.env.SITE_URL);
 const passwordReset =
   resetBaseUrl && !isLogMailAdapter(mail)
@@ -604,6 +652,7 @@ const app = createApp(np, database, {
     logger: np.logger.child('import'),
   },
   contact: { contact, capabilities, trustProxy: process.env.TRUST_PROXY === 'true' },
+  privacy: { privacy, options, capabilities },
   auth: {
     users,
     sessions,
@@ -625,6 +674,7 @@ async function stop(signal: string) {
   np.logger.info(`Received ${signal}, shutting down…`);
   clearInterval(purgeTimer);
   clearInterval(jobPurgeTimer);
+  clearInterval(retentionTimer);
   await jobs.stop();
   server.close();
   await np.shutdown();

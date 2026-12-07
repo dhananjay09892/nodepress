@@ -26,6 +26,7 @@ const EXPECTED_TABLES = [
   'options',
   'password_resets',
   'plugins',
+  'privacy_audit_log',
   'revisions',
   'sessions',
   'slug_redirects',

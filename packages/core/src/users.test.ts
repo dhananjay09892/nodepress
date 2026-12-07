@@ -242,3 +242,37 @@ describe('UsersService.authenticate', () => {
     expect(store.rows.get(user.id)!.passwordHash.startsWith('fake$v2$')).toBe(true);
   });
 });
+
+describe('UsersService.anonymise', () => {
+  it('replaces the personal data, keeps the row and makes the old password useless', async () => {
+    const { users, store } = setup();
+    await users.create({ email: 'root@example.com', password: 'pw-123456', role: 'administrator' });
+    const ann = await users.create({
+      email: 'ann@example.com',
+      password: 'pw-123456',
+      displayName: 'Ann',
+      role: 'editor',
+    });
+    const erased = await users.anonymise(ann.id);
+    expect(erased).toMatchObject({
+      id: ann.id,
+      email: `erased-${ann.id}@erased.invalid`,
+      displayName: 'Erased user',
+      role: 'subscriber',
+    });
+    expect(store.rows.has(ann.id)).toBe(true);
+    expect(await users.authenticate('ann@example.com', 'pw-123456')).toBeNull();
+    expect(await users.authenticate(erased.email, 'pw-123456')).toBeNull();
+  });
+
+  it('refuses the last administrator and unknown users', async () => {
+    const { users } = setup();
+    const root = await users.create({
+      email: 'root@example.com',
+      password: 'pw-123456',
+      role: 'administrator',
+    });
+    await expect(users.anonymise(root.id)).rejects.toBeInstanceOf(UserValidationError);
+    await expect(users.anonymise(999)).rejects.toBeInstanceOf(UserNotFoundError);
+  });
+});

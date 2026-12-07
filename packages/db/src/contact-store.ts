@@ -1,4 +1,4 @@
-import { count, desc } from 'drizzle-orm';
+import { count, desc, eq, lt, sql } from 'drizzle-orm';
 import type { DatabaseHandle } from './index.js';
 import * as pgSchema from './schema.pg.js';
 import * as sqliteSchema from './schema.js';
@@ -26,6 +26,12 @@ export interface ContactSubmissionsTableStore {
   /** Newest first. */
   list(options: { limit: number; offset: number }): Promise<ContactSubmissionRow[]>;
   count(): Promise<number>;
+  /** Messages from one sender address, matched ignoring case, newest first. */
+  listByEmail(email: string): Promise<ContactSubmissionRow[]>;
+  /** Delete the messages from one sender address (ignoring case). Returns how many. */
+  deleteByEmail(email: string): Promise<number>;
+  /** Delete messages created before `before`. Returns how many. */
+  deleteOlderThan(before: Date): Promise<number>;
 }
 
 /** Contact submissions store for whichever dialect the handle uses. All queries are parameterized. */
@@ -59,6 +65,27 @@ function build(
     async count() {
       const [row] = await db.select({ total: count() }).from(table);
       return Number(row?.total ?? 0);
+    },
+    async listByEmail(email) {
+      return db
+        .select()
+        .from(table)
+        .where(eq(sql`lower(${table.email})`, email.toLowerCase()))
+        .orderBy(desc(table.id));
+    },
+    async deleteByEmail(email) {
+      const removed = await db
+        .delete(table)
+        .where(eq(sql`lower(${table.email})`, email.toLowerCase()))
+        .returning({ id: table.id });
+      return removed.length;
+    },
+    async deleteOlderThan(before) {
+      const removed = await db
+        .delete(table)
+        .where(lt(table.createdAt, before))
+        .returning({ id: table.id });
+      return removed.length;
     },
   };
 }

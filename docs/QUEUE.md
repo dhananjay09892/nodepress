@@ -634,7 +634,13 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 
 - Depends on: N31, N37
 - Scope: small businesses that collect contact messages need to answer data requests. Add `GET /api/v1/privacy/export?email=` (`manage_options`) that returns one JSON file with everything stored about that email address (the user account without the hash, content they authored, contact submissions and API token names), and `POST /api/v1/privacy/erase` that, after a `confirm` field equal to the email, deletes contact submissions and anonymises the user account (content kept with `authorId = null`, as in N48) and ends their sessions and tokens. Add a "Privacy" screen that runs both and shows what was found or removed, and a retention setting (`contact_retention_days`, default off) enforced by a scheduled job. Every export and erase is written to an audit log row (who, when, how many records, never the data).
-- Done when: API tests cover export content, erasure, the confirmation check, permission denial, the retention job and the audit row; a Playwright test exports and erases a contact message.
+- Done when: API tests cover export content, erasure, the confirmation check, permission denial, the retention job and the audit row; the Privacy screen and its Playwright test are split off as N103.
+
+### N103 · Privacy screen
+
+- Depends on: N89
+- Scope: split from N89, whose API, retention job and audit log are built (`docs/features/privacy-tools.md`). Add the admin "Privacy" screen as `apps/admin/src/screens/Privacy.screen.tsx` (self-registering, `manage_options`, sidebar entry hidden on 403) with a client in `apps/admin/src/privacy.ts`: an export form that shows what was found (counts) and offers the JSON file as a download, an erase form where the button stays disabled until the address is typed again, a retention form for `contact_retention_days` (empty = off, 1 to 3650), and the audit log table (when, action, who, counts, never the address). Errors from the API are shown next to the field (`field`, `message`). Add `privacy` to the axe screen list in `apps/admin/e2e/a11y.spec.ts`.
+- Done when: unit tests for the client, a Playwright test that sends a contact message through the public form, exports it, erases it and sees both in the audit log, and the axe run passes on the screen.
 
 ### N99 · Plan the next tasks
 

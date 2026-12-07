@@ -29,6 +29,13 @@
       "when": 1796056179517,
       "tag": "0003_large_mentor",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796391977558,
+      "tag": "0004_sticky_bulldozer",
+      "breakpoints": true
     }
   ]
 }

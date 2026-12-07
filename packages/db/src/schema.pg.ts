@@ -173,6 +173,27 @@ export const contactSubmissions = pgTable(
   (t) => [index('contact_submissions_created_idx').on(t.createdAt)],
 );
 
+/**
+ * Every personal data export, erasure and retention run: who, when and how many records. The
+ * data itself is never kept here, and the address only as a hash.
+ */
+export const privacyAuditLog = pgTable(
+  'privacy_audit_log',
+  {
+    id: id(),
+    /** `export`, `erase` or `retention`. */
+    action: text('action').$type<'export' | 'erase' | 'retention'>().notNull(),
+    /** The administrator who ran it; empty for the scheduled retention job. */
+    actorId: integer('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    /** SHA-256 of the lower-cased email address. */
+    subjectHash: text('subject_hash'),
+    /** How many records of each kind were found or removed. */
+    counts: jsonb('counts').$type<Record<string, number>>().notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('privacy_audit_log_created_idx').on(t.createdAt)],
+);
+
 export const terms = pgTable(
   'terms',
   {

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { isRole, type RoleName } from './capabilities.js';
 import type { HookRegistry } from './hooks.js';
 import { assertPassword, type PasswordHasher } from './passwords.js';
@@ -221,6 +222,28 @@ export class UsersService {
     const removed = await this.#store.delete(id);
     if (removed) await this.#hooks.doAction('user:deleted', toUser(existing));
     return removed;
+  }
+
+  /**
+   * Erase the personal data of an account but keep the row, so content and history that point at
+   * it stay intact: the address becomes `erased-<id>@erased.invalid`, the name `Erased user`, the
+   * role `subscriber`, and the password is replaced by a random one nobody knows. The last
+   * administrator cannot be anonymised.
+   */
+  async anonymise(id: number): Promise<User> {
+    const existing = await this.#store.findById(id);
+    if (!existing) throw new UserNotFoundError(id);
+    if (existing.role === 'administrator') await this.#assertNotLastAdmin();
+    const updated = await this.#store.update(id, {
+      email: `erased-${id}@erased.invalid`,
+      displayName: 'Erased user',
+      role: 'subscriber',
+      passwordHash: await this.#hasher.hash(`${randomUUID()}${randomUUID()}`),
+    });
+    if (!updated) throw new UserNotFoundError(id);
+    const user = toUser(updated);
+    await this.#hooks.doAction('user:updated', user, toUser(existing));
+    return user;
   }
 
   /**
