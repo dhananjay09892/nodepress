@@ -36,6 +36,13 @@
       "when": 1796391977558,
       "tag": "0004_sticky_bulldozer",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796603088351,
+      "tag": "0005_real_sasquatch",
+      "breakpoints": true
     }
   ]
 }
