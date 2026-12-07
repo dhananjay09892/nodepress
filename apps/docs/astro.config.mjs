@@ -16,6 +16,7 @@ export default defineConfig({
             { label: 'Getting started', slug: 'guides/getting-started' },
             { label: 'Write a plugin', slug: 'guides/plugins' },
             { label: 'Build a theme', slug: 'guides/themes' },
+            { label: 'Use NodePress as a headless CMS', slug: 'guides/headless' },
           ],
         },
         { label: 'Reference', items: [{ label: 'Hooks', slug: 'reference/hooks' }] },

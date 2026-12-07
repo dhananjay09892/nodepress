@@ -67,6 +67,7 @@ Feature documentation lives in [`docs/features/`](./docs/features/README.md), on
 | --------------------------- | ------------------------------------------------------------------------ |
 | `packages/core`             | Kernel: typed hook system (actions & filters), plugin manager, lifecycle |
 | `packages/sdk`              | Public API for plugin and theme authors (`definePlugin`, types)          |
+| `packages/client`           | Typed `fetch` client for headless front ends (no dependencies)           |
 | `packages/db`               | Drizzle schema v1 (SQLite/libSQL and PostgreSQL) and database client     |
 | `packages/editor`           | Block model, block registry, core blocks and server-side HTML renderer   |
 | `apps/server`               | Hono HTTP server that boots a NodePress site                             |
