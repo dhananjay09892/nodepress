@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 export interface SessionUser {
   id: number;
   email: string;
@@ -72,16 +73,16 @@ export function describeError(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case 'invalid_credentials':
-        return 'Wrong email or password.';
+        return t('error.invalid_credentials');
       case 'rate_limited':
-        return 'Too many sign-in attempts. Wait a few minutes and try again.';
+        return t('error.rate_limited');
       case 'invalid_request':
-        return 'Enter your email and password.';
+        return t('error.invalid_request');
       case 'forbidden':
-        return 'You do not have permission to do that.';
+        return t('error.forbidden');
       default:
-        return 'Something went wrong. Please try again.';
+        return t('error.generic');
     }
   }
-  return 'Could not reach the server. Check your connection and try again.';
+  return t('error.network');
 }

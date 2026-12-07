@@ -1,0 +1,15 @@
+{
+  "skip": "Skip to content",
+  "nav.primary": "Primary",
+  "nav.footer": "Footer",
+  "nav.sidebar": "Sidebar",
+  "nav.home": "Home",
+  "footer.copyright": "© {site}.",
+  "footer.powered": "Powered by",
+  "notFound.title": "Page not found",
+  "notFound.intro": "There is nothing at",
+  "notFound.home": "Back to the home page",
+  "front.latestPosts": "Latest posts",
+  "front.latestNews": "Latest news",
+  "front.noPosts": "No posts yet."
+}

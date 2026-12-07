@@ -27,7 +27,7 @@ async function render(node: unknown): Promise<string> {
 describe('Aurora page frame', () => {
   it('has a language, a skip link, one main landmark and the stylesheet', async () => {
     const html = await render(Single({ ...base, content: post('Hello') }));
-    expect(html).toContain('<html lang="en">');
+    expect(html).toContain('<html lang="en" dir="ltr">');
     expect(html).toContain('href="#main"');
     expect(html.match(/<main /g)).toHaveLength(1);
     expect(html).toContain('id="main"');
@@ -308,6 +308,52 @@ describe('Aurora SEO plugin output', () => {
     const out = jsonLdScript({ a: '<>&\u2028' });
     expect(out).not.toMatch(/[<>&\u2028]/);
     expect(JSON.parse(out)).toEqual({ a: '<>&\u2028' });
+  });
+});
+
+describe('Aurora in German', () => {
+  const de: TemplateProps = { ...base, locale: 'de', dir: 'ltr', tagline: 'Notizen' };
+
+  it('sets lang and dir and translates the fixed texts of the frame', async () => {
+    const html = await render(
+      Single({
+        ...de,
+        content: post('Hallo'),
+        widgets: { sidebar: [{ id: '1', type: 'text', html: '<p>x</p>' }] },
+        menus: { footer: [{ label: 'Kontakt', url: '/kontakt', children: [] }] },
+      }),
+    );
+    expect(html).toContain('<html lang="de" dir="ltr">');
+    expect(html).toContain('Zum Inhalt springen');
+    expect(html).toContain('<nav aria-label="Hauptmenü">');
+    expect(html).toContain('<nav aria-label="Fußbereich">');
+    expect(html).toContain('aria-label="Seitenleiste"');
+    expect(html).toContain('Startseite');
+    expect(html).toContain('© My &lt;Site&gt;. Betrieben mit <a');
+    expect(html).not.toContain('Skip to content');
+  });
+
+  it('translates the 404 page and escapes the path', async () => {
+    const html = await render(Index({ ...de, status: 404, path: '/x<y' }));
+    expect(html).toContain('Seite nicht gefunden');
+    expect(html).toContain('Unter dieser Adresse gibt es nichts: <code>/x&lt;y</code>');
+    expect(html).toContain('Zurück zur Startseite');
+  });
+
+  it('translates the front page headings and the empty list', async () => {
+    const html = await render(Front({ ...de, posts: [] }));
+    expect(html).toContain('Neueste Beiträge');
+    expect(html).toContain('Noch keine Beiträge.');
+    const business = await render(Front({ ...de, posts: [], settings: { layout: 'business' } }));
+    expect(business).toContain('Neueste Neuigkeiten');
+  });
+
+  it('uses the direction the server gives and falls back to English for unknown locales', async () => {
+    const rtl = await render(Single({ ...base, locale: 'ar', dir: 'rtl', content: post('x') }));
+    expect(rtl).toContain('<html lang="ar" dir="rtl">');
+    const html = await render(Single({ ...base, locale: 'xx', content: post('x') }));
+    expect(html).toContain('<html lang="xx" dir="ltr">');
+    expect(html).toContain('Skip to content');
   });
 });
 
