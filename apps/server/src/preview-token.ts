@@ -50,7 +50,11 @@ export function verifyPreviewToken(
   const expiresAt = Number(match[1]);
   const given = Buffer.from(match[2]!, 'base64url');
   const expected = mac(secret, subject, expiresAt);
+  // The last of the 43 characters carries only 4 meaningful bits, so some spellings decode to the
+  // same bytes. Accept the canonical spelling only: one token, one valid string.
+  const canonical = given.toString('base64url') === match[2];
   // Check the signature before the clock so timing does not tell which part failed.
-  const signatureOk = given.length === expected.length && timingSafeEqual(given, expected);
+  const signatureOk =
+    canonical && given.length === expected.length && timingSafeEqual(given, expected);
   return signatureOk && Math.floor(now / 1000) < expiresAt;
 }
