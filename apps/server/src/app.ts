@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type {
+  ArchivePageData,
   Capabilities,
   Content,
   ContentService,
@@ -12,6 +13,7 @@ import type {
   NodePress,
   OptionsService,
   PermalinkService,
+  SearchPageData,
   SettingsService,
   StorageAdapter,
   TaxonomyService,
@@ -21,10 +23,11 @@ import type {
   UsersService,
   WebhookService,
 } from '@nodepress/core';
+import { RateLimiter } from '@nodepress/core';
 import type { ContentMetaTableStore, DatabaseHandle } from '@nodepress/db';
 import { Hono, type Context } from 'hono';
 import { createAdminExtensionsRoutes } from './admin-extensions-api.js';
-import { createAdminHandler } from './admin.js';
+import { createAdminHandler, htmlLanguage } from './admin.js';
 import { createAuth, type AuthEnv, type AuthOptions } from './auth.js';
 import { createBackupRoutes, type BackupRoutesOptions } from './backup-api.js';
 import { createContactRoutes, type ContactRoutesOptions } from './contact-api.js';
@@ -34,15 +37,36 @@ import { createTaxonomyRoutes } from './taxonomy-api.js';
 import { createMediaRoutes, createUploadsHandler } from './media.js';
 import { createMenuLocationsRoutes, createMenusRoutes } from './menus-api.js';
 import { createImportRoutes, type ImportRoutesOptions } from './import-api.js';
+import { createPrivacyRoutes, type PrivacyRoutesOptions } from './privacy-api.js';
+import { createHealthRoutes, type HealthRoutesOptions } from './health-api.js';
 import { createRedirectsRoutes, type RedirectsRoutesOptions } from './redirects-api.js';
 import { createPluginRouteDispatcher, type PluginRoutesApiOptions } from './plugin-routes-api.js';
 import { createPluginRoutes, type PluginRoutesOptions } from './plugins-api.js';
 import { createWidgetsRoutes } from './widgets-api.js';
+import {
+  archiveMeta,
+  builtinArchivePage,
+  createArchives,
+  type ArchivesOptions,
+} from './archives.js';
 import { buildMeta, filterMeta } from './meta.js';
+import {
+  builtinSearchPage,
+  cleanQuery,
+  runSearch,
+  searchClientKey,
+  type SearchableContent,
+} from './search.js';
 import { cleanSiteUrl, createFeedRoutes, type FeedRoutesOptions } from './feeds.js';
 import type { Installer } from './installer.js';
 import { securityHeaders, type SecurityHeadersOptions } from './security-headers.js';
 import { createPageCacheMiddleware } from './page-cache.js';
+import {
+  applyPreviewHeaders,
+  createPreviewLinkRoutes,
+  resolvePreview,
+  type DraftPreviewOptions,
+} from './draft-preview.js';
 import {
   backupThemeSettings,
   createThemeSettingsRoutes,
@@ -77,6 +101,23 @@ export interface AppOptions {
    * redirected (301, e.g. after a slug change) or answered with a 404 page.
    */
   permalinks?: PermalinkService;
+  /**
+   * Enables `GET /search?q=`: visitors search published posts and pages (title, excerpt and body
+   * text), drawn by the active theme's `search` template (then `index`). Results are paged, never
+   * cached, marked `noindex`, and the query is capped at 100 characters. `/search` wins over a
+   * content item with the same path.
+   */
+  search?: {
+    content: SearchableContent;
+    /** Results per page (default 10, at most 50). */
+    perPage?: number;
+    /** Content types searched (default `post` and `page`). */
+    types?: string[];
+    /** Searches allowed per client in the limiter's window (default: 30 a minute). */
+    limiter?: RateLimiter;
+    /** Trust `X-Forwarded-For` when naming the client (set behind a reverse proxy). */
+    trustProxy?: boolean;
+  };
   /**
    * Enables media uploads: `/api/v1/media` (needs `auth`) and public files at `/uploads/*`.
    */
@@ -129,6 +170,11 @@ export interface AppOptions {
   /** The name of the site, read when a page is drawn. Defaults to `np.config.siteName`. */
   siteName?: () => string;
   /**
+   * The site's language (the `locale` setting), read when a page is drawn. It becomes
+   * `<html lang dir>` of the admin app and `locale` / `dir` of theme templates. Default `en`.
+   */
+  locale?: () => string | Promise<string>;
+  /**
    * Enables `/api/v1/menus` and `/api/v1/menu-locations` (needs `auth`): build navigation menus
    * and assign them to the active theme's menu locations, `edit_theme_options` only. With
    * `themes`, templates also receive the assigned menus as `menus`.
@@ -166,7 +212,15 @@ export interface AppOptions {
    * Serves `/sitemap.xml` and `/feed.xml`. Needs `permalinks`. `siteUrl` is the public address
    * used in absolute links; without it the request's own origin is used.
    */
-  feeds?: Omit<FeedRoutesOptions, 'permalinks'>;
+  feeds?: Omit<FeedRoutesOptions, 'permalinks' | 'archivePaths'>;
+  /**
+   * Enables category, tag, custom taxonomy (`/<taxonomy>/:slug`) and author (`/author/:id-or-name`)
+   * archives, paged at `.../page/N`. Needs `permalinks`. Published items only, newest first; an
+   * unknown term is a 404. Drawn by the theme's `taxonomy-{name}` → `taxonomy` → `archive` →
+   * `index` (terms) or `author` → `archive` → `index` templates. Also lists the terms and authors
+   * that have content in the sitemap and gives posts term and author links.
+   */
+  archives?: Omit<ArchivesOptions, 'permalinks'>;
   /**
    * Browser security headers sent on every response (Content-Security-Policy, nosniff, frame and
    * referrer policies, HSTS over HTTPS). On by default; see `securityHeaders` for the options.
@@ -189,6 +243,11 @@ export interface AppOptions {
    */
   redirects?: RedirectsRoutesOptions;
   /**
+   * Enables `/api/v1/health/details` (needs `auth`): the site health checks, `manage_options`
+   * only. The public `/healthz` stays minimal.
+   */
+  health?: HealthRoutesOptions;
+  /**
    * Enables `/api/v1/backup` (needs `auth`): export the site as JSON and import such a file,
    * `manage_options` only.
    */
@@ -198,6 +257,12 @@ export interface AppOptions {
    * with spam protection, and the stored messages for `manage_options`.
    */
   contact?: ContactRoutesOptions;
+  /**
+   * Enables `/api/v1/privacy` (needs `auth`): export and erase the personal data stored about an
+   * email address, the audit log of those requests and the contact retention setting,
+   * `manage_options` only.
+   */
+  privacy?: PrivacyRoutesOptions;
   /** Enables `/api/v1/webhooks` (needs `auth`): manage webhooks, `manage_options` only. */
   webhooks?: { service: WebhookService; capabilities: Capabilities };
   /**
@@ -243,6 +308,11 @@ export interface AppOptions {
   };
   /** Serves the built admin app (`dir` = its `dist` folder) at `/admin`. */
   admin?: { dir: string };
+  /**
+   * Draft preview links (needs `auth`, `content` and `permalinks`): `POST
+   * /api/v1/content/:type/:id/preview-link` and the signed `/np/preview/:type/:id` page.
+   */
+  draftPreview?: { secret: string; ttlSeconds?: number; now?: () => number };
 }
 
 export function createApp(np: NodePress, database: DatabaseHandle, options: AppOptions = {}): Hono {
@@ -258,6 +328,16 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
 
   const currentSiteName = (): string =>
     options.siteName?.() ?? String(np.config.siteName ?? 'NodePress');
+
+  const previewOptions: DraftPreviewOptions | undefined =
+    options.draftPreview && options.content && options.permalinks
+      ? {
+          content: options.content.service,
+          types: options.content.types,
+          capabilities: options.content.capabilities,
+          ...options.draftPreview,
+        }
+      : undefined;
 
   const sessionAuth = options.auth ? createAuth(options.auth) : undefined;
   if (options.auth && sessionAuth) {
@@ -278,6 +358,7 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
         }),
       );
     }
+    if (previewOptions) app.route('/api/v1', createPreviewLinkRoutes(auth, previewOptions));
     if (options.content?.taxonomies) {
       app.route(
         '/api/v1/taxonomies',
@@ -370,6 +451,9 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
     if (options.redirects) {
       app.route('/api/v1/redirects', createRedirectsRoutes(auth, options.redirects));
     }
+    if (options.health) {
+      app.route('/api/v1/health', createHealthRoutes(auth, np.hooks, options.health));
+    }
     if (options.backup) {
       app.route(
         '/api/v1/backup',
@@ -390,6 +474,9 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
           ...options.backup,
         }),
       );
+    }
+    if (options.privacy) {
+      app.route('/api/v1/privacy', createPrivacyRoutes(auth, options.privacy));
     }
     if (options.contact) {
       app.route('/api/v1/contact', createContactRoutes(auth, options.contact));
@@ -423,7 +510,10 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
     app.get('/themes/:name/assets/*', createThemeAssetsHandler(options.themes.service));
   }
   if (options.admin) {
-    const admin = createAdminHandler(options.admin);
+    const admin = createAdminHandler({
+      ...options.admin,
+      ...(options.locale ? { locale: options.locale } : {}),
+    });
     app.get('/admin', admin);
     app.get('/admin/*', admin);
   }
@@ -521,13 +611,25 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
     });
   }
 
+  const archives =
+    options.archives && permalinks
+      ? createArchives({ ...options.archives, permalinks })
+      : undefined;
+
+  type PageRoute =
+    | { kind: 'content'; content: Content }
+    | { kind: 'not_found' }
+    | { kind: 'front' }
+    | { kind: 'search'; data: SearchPageData };
+
   async function buildPageMeta(
-    route: { kind: 'content'; content: Content } | { kind: 'not_found' } | { kind: 'front' },
+    route: PageRoute,
     path: string,
     siteName: string,
     status: 200 | 404,
     requestUrl: string,
     tagline: string,
+    archive?: ArchivePageData,
   ): Promise<MetaTags> {
     const base =
       cleanSiteUrl(options.themes?.siteUrl ?? options.feeds?.siteUrl) ?? new URL(requestUrl).origin;
@@ -536,7 +638,7 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
       content && options.themes?.featuredImage
         ? await options.themes.featuredImage(content).catch(() => undefined)
         : undefined;
-    const built = buildMeta({
+    let built = buildMeta({
       base,
       path,
       status,
@@ -546,20 +648,34 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
       image,
       hasFeed: Boolean(options.feeds && permalinks),
     });
+    if (archive) built = archiveMeta(built, archive, siteName);
     const fields =
       content && options.themes?.customFields
         ? await options.themes.customFields(content).catch(() => undefined)
         : undefined;
-    return filterMeta(np.hooks, built, { path, status, content, fields });
+    const filtered = await filterMeta(np.hooks, built, { path, status, content, fields });
+    if (route.kind !== 'search') return filtered;
+    // Search pages are never worth indexing, whatever a plugin did to the tags: no canonical
+    // address either, since every query is its own page.
+    const meta: MetaTags = {
+      ...filtered,
+      og: { ...filtered.og, title: 'Search results' },
+      robots: /noindex/i.test(filtered.robots ?? '') ? (filtered.robots ?? '') : 'noindex, follow',
+    };
+    delete meta.canonical;
+    delete meta.og.url;
+    return meta;
   }
 
   async function renderThemed(
-    route: { kind: 'content'; content: Content } | { kind: 'not_found' } | { kind: 'front' },
+    route: PageRoute,
     path: string,
     siteName: string,
     status: 200 | 404,
     requestUrl: string,
     preview?: Record<string, unknown>,
+    // A term or author archive: `route` is then only a placeholder (`not_found`, status 200).
+    archive?: { target: TemplateTarget; data: ArchivePageData },
   ): Promise<string | undefined> {
     if (!themes?.service.active) return undefined;
     const target: TemplateTarget =
@@ -567,9 +683,11 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
         ? { kind: 'single', type: route.content.type, slug: route.content.slug }
         : route.kind === 'front'
           ? { kind: 'front' }
-          : { kind: 'not_found' };
+          : route.kind === 'search'
+            ? { kind: 'search' }
+            : { kind: 'not_found' };
     try {
-      const template = await themes.service.resolve(target);
+      const template = await themes.service.resolve(archive?.target ?? target);
       const theme = themes.service.active;
       if (!template || !theme) return undefined;
       let html: string | undefined;
@@ -590,6 +708,9 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
             )
           : undefined;
       const tagline = themes.tagline ? await themes.tagline() : '';
+      // Term links and the byline of a single item; optional, `byline()` never throws.
+      const byline =
+        route.kind === 'content' && archives ? await archives.byline(route.content) : undefined;
       const settings = await currentThemeSettings(theme, preview);
       const css = await themeStyle(settings);
       const settingsCssUrl = css
@@ -619,20 +740,33 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
             })
         : {};
       // The SEO tags are optional too: a failure here shows the page without them.
-      const meta = await buildPageMeta(route, path, siteName, status, requestUrl, tagline).catch(
-        (error: unknown) => {
-          np.logger.warn(`Meta tags could not be built for ${path}: ${String(error)}`);
-          return undefined;
-        },
-      );
+      const meta = await buildPageMeta(
+        route,
+        path,
+        siteName,
+        status,
+        requestUrl,
+        tagline,
+        archive?.data,
+      ).catch((error: unknown) => {
+        np.logger.warn(`Meta tags could not be built for ${path}: ${String(error)}`);
+        return undefined;
+      });
+      const { locale, dir } = await htmlLanguage(options.locale, np.logger);
       return await renderTemplate(template.component, {
         siteName,
+        locale,
+        dir,
         path,
         status,
         ...(meta ? { meta } : {}),
         ...(route.kind === 'content' ? { content: route.content } : {}),
+        ...(route.kind === 'search' ? { search: route.data } : {}),
         ...(html !== undefined ? { html } : {}),
         ...(posts ? { posts } : {}),
+        ...(archive ? { archive: archive.data } : {}),
+        ...(byline?.terms ? { terms: byline.terms } : {}),
+        ...(byline?.author ? { author: byline.author } : {}),
         tagline,
         settings,
         ...(settingsCssUrl ? { settingsCssUrl } : {}),
@@ -652,7 +786,39 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
   }
 
   if (options.feeds && permalinks) {
-    app.route('/', createFeedRoutes({ ...options.feeds, permalinks }));
+    app.route(
+      '/',
+      createFeedRoutes({
+        ...options.feeds,
+        permalinks,
+        ...(archives ? { archivePaths: () => archives.sitemapPaths() } : {}),
+      }),
+    );
+  }
+
+  // Term and author archives. Registered before the content resolver; anything that is not an
+  // archive (or an unknown custom-taxonomy term) falls through to it, and an unknown category,
+  // tag or author falls through to its 404 page.
+  if (archives) {
+    app.get('*', async (c, next) => {
+      const result = await archives.resolve(c.req.path).catch((error: unknown) => {
+        np.logger.warn(`Archive could not be read for ${c.req.path}: ${String(error)}`);
+        return { kind: 'none' as const };
+      });
+      if (result.kind !== 'archive') return next();
+      const siteName = currentSiteName();
+      const themed = await renderThemed(
+        { kind: 'not_found' },
+        c.req.path,
+        siteName,
+        200,
+        c.req.url,
+        await previewOverrides(c),
+        { target: result.target, data: result.data },
+      );
+      const html = themed ?? builtinArchivePage(siteName, result.data);
+      return c.html(await np.hooks.applyFilters('render:html', html, { path: c.req.path }));
+    });
   }
 
   // The front page: drawn by the theme's `front` (or `index`) template; the built-in page below
@@ -685,6 +851,90 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
 </html>`;
     return c.html(await np.hooks.applyFilters('render:html', html, { path: c.req.path }));
   });
+
+  // A draft or scheduled item on the real front end, for a holder of a signed link. Anything
+  // wrong with the link falls through to the normal 404 below.
+  if (previewOptions && permalinks) {
+    app.get('/np/preview/:type/:id', async (c, next) => {
+      const item = await resolvePreview(
+        previewOptions,
+        c.req.param('type'),
+        c.req.param('id'),
+        c.req.query('token'),
+      );
+      if (!item) return next();
+      applyPreviewHeaders(c);
+      const siteName = currentSiteName();
+      const themed = await renderThemed(
+        { kind: 'content', content: item },
+        c.req.path,
+        siteName,
+        200,
+        c.req.url,
+      );
+      if (themed !== undefined) {
+        return c.html(await np.hooks.applyFilters('render:html', themed, { path: c.req.path }));
+      }
+      return c.html(
+        `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>${escapeHtml(item.title)} | ${escapeHtml(siteName)}</title>
+  </head>
+  <body>
+    <h1>${escapeHtml(item.title)}</h1>
+    ${item.excerpt ? `<p>${escapeHtml(item.excerpt)}</p>` : ''}
+  </body>
+</html>`,
+      );
+    });
+  }
+
+  // Front-end search. Registered before the content resolver so `/search` is always the search
+  // page. Never cached (the page cache skips this path), `noindex` in the meta tags and headers.
+  if (options.search) {
+    const search = options.search;
+    const limiter = search.limiter ?? new RateLimiter({ max: 30, windowMs: 60_000 });
+    app.get('/search', async (c) => {
+      c.header('Cache-Control', 'no-store');
+      c.header('X-Robots-Tag', 'noindex, follow');
+      const siteName = currentSiteName();
+      if (cleanQuery(c.req.query('q')) !== '') {
+        const key = `search:${searchClientKey(c, search.trustProxy ?? false)}`;
+        const status = limiter.check(key);
+        if (!status.allowed) {
+          c.header('Retry-After', String(Math.max(1, Math.ceil(status.retryAfterMs / 1000))));
+          return c.html(
+            builtinSearchPage(siteName, undefined, 'Too many searches. Please wait a moment.'),
+            429,
+          );
+        }
+        // Every search counts, so the window caps how many one client can run.
+        limiter.fail(key);
+      }
+      const data = await runSearch({
+        content: search.content,
+        hooks: np.hooks,
+        urlFor: async (item) => (permalinks ? await permalinks.pathFor(item) : '/'),
+        q: c.req.query('q'),
+        page: c.req.query('page'),
+        ...(search.perPage !== undefined ? { perPage: search.perPage } : {}),
+        ...(search.types ? { types: search.types } : {}),
+      });
+      const themed = await renderThemed(
+        { kind: 'search', data },
+        '/search',
+        siteName,
+        200,
+        c.req.url,
+      );
+      const html = themed ?? builtinSearchPage(siteName, data);
+      return c.html(await np.hooks.applyFilters('render:html', html, { path: '/search' }));
+    });
+  }
 
   if (permalinks) {
     // Registered last so every API and system route above wins.

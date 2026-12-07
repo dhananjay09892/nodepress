@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { ArchivePageData, AuthorLink, TermLink } from './archives.js';
 import type { Content } from './content.js';
 import type { MenuItem } from './menus.js';
 import type { HookRegistry } from './hooks.js';
@@ -244,7 +245,10 @@ export async function discoverThemes(root: string): Promise<ThemeDiscovery> {
 export type TemplateTarget =
   | { kind: 'single'; type: string; slug: string }
   | { kind: 'archive'; type: string }
+  | { kind: 'taxonomy'; taxonomy: string }
+  | { kind: 'author' }
   | { kind: 'front' }
+  | { kind: 'search' }
   | { kind: 'not_found' };
 
 /**
@@ -253,7 +257,9 @@ export type TemplateTarget =
  * - a `page`: `page-{slug}` → `page` → `single` → `index`
  * - other content: `single-{type}` → `single` → `index` (`single-product` → `single` → `index`)
  * - archive of a type: `archive-{type}` → `archive` → `index`
- * - front page: `front` → `index`; not found: `404` → `index`
+ * - term archive: `taxonomy-{name}` → `taxonomy` → `archive` → `index`
+ * - author archive: `author` → `archive` → `index`
+ * - front page: `front` → `index`; not found: `404` → `index`; search results: `search` → `index`
  *
  * Names that are not valid template names (odd characters in a type or slug) are left out.
  */
@@ -269,8 +275,17 @@ export function templateHierarchy(target: TemplateTarget): string[] {
     case 'archive':
       names = [`archive-${target.type}`, 'archive', 'index'];
       break;
+    case 'taxonomy':
+      names = [`taxonomy-${target.taxonomy}`, 'taxonomy', 'archive', 'index'];
+      break;
+    case 'author':
+      names = ['author', 'archive', 'index'];
+      break;
     case 'front':
       names = ['front', 'index'];
+      break;
+    case 'search':
+      names = ['search', 'index'];
       break;
     case 'not_found':
       names = ['404', 'index'];
@@ -327,9 +342,30 @@ declare module './hooks.js' {
   }
 }
 
+/** What the `search` template shows: the visitor's query and one page of matching items. */
+export interface SearchPageData {
+  /** The cleaned-up query as typed (empty when the visitor has not searched yet). */
+  query: string;
+  /** How many items matched in all. */
+  total: number;
+  /** Current page, starting at 1. */
+  page: number;
+  /** Number of pages (0 when nothing matched). */
+  pages: number;
+  /** Matching items on this page, newest first, each with its URL and a short plain-text snippet. */
+  results: Array<{ content: Content; url: string; snippet: string }>;
+  /** Link to the previous or next page of results, when there is one. */
+  prevUrl?: string;
+  nextUrl?: string;
+}
+
 /** What every template receives as props. */
 export interface TemplateProps {
   siteName: string;
+  /** The site's language tag (the `locale` setting), for `<html lang>` and for translated texts. Default `en`. */
+  locale?: string;
+  /** Text direction of `locale`, for `<html dir>`. */
+  dir?: 'ltr' | 'rtl';
   /** Request path. */
   path: string;
   status: 200 | 404;
@@ -341,8 +377,16 @@ export interface TemplateProps {
   tagline?: string;
   /** SEO tags for `<head>` (description, canonical URL, Open Graph, feed link). */
   meta?: MetaTags;
+  /** The search results; set on the search page. */
+  search?: SearchPageData;
   /** Latest published posts with their URLs; set on the front page. */
   posts?: Array<{ content: Content; url: string }>;
+  /** The items of a category, tag, custom taxonomy or author archive; set on those pages. */
+  archive?: ArchivePageData;
+  /** The terms (categories, tags, ...) of the content being shown, with links to their archives. */
+  terms?: TermLink[];
+  /** The author of the content being shown (display name only); `url` is set when author archives are on. */
+  author?: AuthorLink;
   /**
    * The menu assigned to each of the theme's menu locations (`theme.json` `menus`), as a tree.
    * Locations with no menu assigned are left out.

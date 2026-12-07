@@ -82,6 +82,28 @@ describe('parseThemeManifest', () => {
 });
 
 describe('templateHierarchy', () => {
+  it('walks taxonomy-{name} → taxonomy → archive → index for term archives', () => {
+    expect(templateHierarchy({ kind: 'taxonomy', taxonomy: 'category' })).toEqual([
+      'taxonomy-category',
+      'taxonomy',
+      'archive',
+      'index',
+    ]);
+    expect(templateHierarchy({ kind: 'taxonomy', taxonomy: 'Bad Name' })).toEqual([
+      'taxonomy',
+      'archive',
+      'index',
+    ]);
+  });
+
+  it('walks author → archive → index for author archives', () => {
+    expect(templateHierarchy({ kind: 'author' })).toEqual(['author', 'archive', 'index']);
+  });
+
+  it('puts search results through search, index', () => {
+    expect(templateHierarchy({ kind: 'search' })).toEqual(['search', 'index']);
+  });
+
   it('puts a custom type through single-{type}, single, index', () => {
     expect(templateHierarchy({ kind: 'single', type: 'product', slug: 'mug' })).toEqual([
       'single-product',

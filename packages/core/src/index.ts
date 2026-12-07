@@ -129,6 +129,18 @@ export {
   type PageCacheOptions,
 } from './page-cache.js';
 export {
+  DEFAULT_HEALTH_TIMEOUT_MS,
+  redactHealthText,
+  runHealthChecks,
+  worstStatus,
+  type HealthCheckDefinition,
+  type HealthCheckReport,
+  type HealthCheckResult,
+  type HealthReport,
+  type HealthStatus,
+  type RunHealthChecksOptions,
+} from './health.js';
+export {
   WidgetService,
   WidgetValidationError,
   createWidgetService,
@@ -433,6 +445,7 @@ export {
   type TemplateProps,
   type MetaTags,
   type MetaTagsContext,
+  type SearchPageData,
   type TemplateTarget,
   type ResolvedTemplate,
   type Theme,
@@ -441,6 +454,7 @@ export {
   type ThemeManifest,
   type ThemeServiceOptions,
 } from './themes.js';
+export type { ArchivePageData, AuthorLink, TermLink } from './archives.js';
 export {
   PLUGIN_PERMISSIONS,
   MAX_PLUGIN_MANIFEST_BYTES,
@@ -561,6 +575,27 @@ export {
   type NewContactSubmission,
   type ContactSubmissionStore,
 } from './contact-form.js';
+export {
+  PrivacyService,
+  PrivacyError,
+  createPrivacyService,
+  parseRetentionDays,
+  hashSubject,
+  PRIVACY_RETENTION_JOB,
+  RETENTION_OPTION,
+  MAX_RETENTION_DAYS,
+  type PrivacyAction,
+  type PrivacyApiToken,
+  type PrivacyAuditEntry,
+  type PrivacyAuditStore,
+  type NewPrivacyAuditEntry,
+  type PrivacyContactMessage,
+  type PrivacyContentItem,
+  type PrivacyErasure,
+  type PrivacyExport,
+  type PrivacyPorts,
+  type PrivacyUser,
+} from './privacy.js';
 export {
   createMemoryMailAdapter,
   createLogMailAdapter,

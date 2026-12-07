@@ -319,11 +319,23 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Scope: visitors can search published posts and pages. `GET /search?q=` is rendered by the theme system with a new `search` template (hierarchy `search` → `index`), results are matched on title, excerpt and text of the blocks (case-insensitive, a plain `LIKE` with escaped wildcards through Drizzle, no raw SQL), paged, never include drafts or trashed items, and a `search:query` filter lets plugins change the query or results. Aurora gets an accessible search form in the header (a `<form role="search">` that works without script) and a results page with a no-results message. Search pages are not stored in the page cache and `noindex` is set in their meta. The query is capped in length and rate limited per client.
 - Done when: server tests cover matching, escaping of `%` and `_`, drafts being excluded, paging, the filter and the rate limit; an Aurora test checks the form and the results markup; the CI smoke test finds a published post by search.
 
+### N100 · Search over plain text, not block JSON
+
+- Depends on: N80
+- Scope: follow-up to N80, which matches body text with a `LIKE` on the stored block JSON cast to text, so a query such as `paragraph` or `core` also matches block type names and attribute keys, and text containing quotes or backslashes is matched in its JSON-escaped form. Add a `search_text` column to `content` (plain text of title, excerpt and blocks, filled on every save and backfilled by a migration), make `searchIn: ['body']` match that column, and add ranking (title matches first) to the search results.
+- Done when: store tests (SQLite and PostgreSQL) show that block type names and keys never match, that quotes match, and that a title match ranks above a body match.
+
 ### N81 · Category, tag and author archives
 
 - Depends on: N23, N08
 - Scope: Aurora and the theme system only have the front page, single, page, date and 404 templates. Add archive routes (`/category/:slug`, `/tag/:slug`, custom taxonomies at `/<taxonomy>/:slug`, `/author/:id-or-name`) resolved by the front-end resolver (published items only, newest first, paged, 404 for an unknown term), the template hierarchy `taxonomy-{name}` → `taxonomy` → `archive` → `index` and `author` → `archive` → `index`, matching `meta` and canonical URLs, entries in the sitemap for terms that have content, and links from a post's terms and byline in Aurora. Author archives show the display name only, never the email, and can be turned off with a setting (`author_archives`, default on).
 - Done when: server and theme tests cover each archive, an unknown term (404), paging, the hierarchy, the setting and that no email is exposed; the sitemap test lists the term URLs.
+
+### N101 · Archives follow-up: store-level term queries and admin setting
+
+- Depends on: N81
+- Scope: finish N81's first slice. A term archive currently reads the term's content ids and loads each item (at most 1000), so it filters and sorts in memory; add a store query that returns published items of a term (and its descendants) newest first with a count, paged in SQL, and use it for archives and the sitemap. Add the `author_archives` switch to the admin Reading settings screen and to the settings restored from a backup, and a `taxonomy-{name}-{slug}` template step.
+- Done when: store, server and admin tests cover the paged query, the switch and the extra template name; the archive no longer loads every item of a large term.
 
 ### N82 · Draft preview links
 
@@ -550,6 +562,13 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Depends on: N14, N23
 - Scope: PLAN.md promises an i18n-ready core. Add a tiny message catalog in `@nodepress/sdk` (`t(key, params)` with ICU-style plurals through `Intl.PluralRules`, no new dependency), JSON catalogs per locale loaded from `packages/*/locales`, a `locale` setting (General settings screen) and a per-user locale, `<html lang>` and `dir` set from it, and `en` as the fallback for any missing key. Move the strings of the login screen, the shell, the post list and Aurora's fixed texts (skip link, search, 404, pagination) into catalogs, and add a second locale (`de`) to prove the path. Plugins and themes can ship their own catalogs through `locales` in their manifest. A test fails if a locale has keys the `en` catalog lacks or placeholders that do not match.
 - Done when: unit tests cover plural rules, fallback and the placeholder check; the admin and Aurora render in `de` in a test; `docs/features/i18n.md` explains how to add a locale.
+- First slice (delivered): the catalog engine in `@nodepress/sdk/i18n`, the `locale` setting and its General settings field, `<html lang dir>` for the admin and theme templates (`TemplateProps.locale` / `dir`), the `de` catalogs, the login screen, the shell and Aurora's fixed texts (skip link, navigation labels, 404, front page headings, footer). The post list and the other admin screens, the per-user locale, the `locales` manifest field and Aurora's search and pagination texts are split off as N102.
+
+### N102 · Translatable core strings: remaining screens, per-user locale, plugin catalogs
+
+- Depends on: N86
+- Scope: follow-up to N86, which delivered the catalog engine, the `locale` setting, `<html lang dir>`, the `de` catalogs and the login screen, shell and Aurora's fixed texts. Move the strings of the post list (`ContentList.tsx`) and of every other admin screen into `apps/admin/src/locales`, plus Aurora's search and pagination texts once they exist (N80, N81), keeping the existing end-to-end tests green in `en`. Add a per-user locale (a profile field that overrides the site setting in the admin). Plugins and themes ship catalogs through a `locales` folder named in `plugin.json` / `theme.json`; the server loads and validates them and `t()` reads them next to the core catalogs. Add the keys to a lint-style test that fails when a screen contains a hard-coded English label.
+- Done when: unit tests cover the per-user override and the manifest loader (including a malformed catalog that is skipped without taking the site down); the admin renders its main screens in `de` in a test; `docs/features/i18n.md` is updated.
 
 ### N87 · Site health screen
 
@@ -623,7 +642,13 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 
 - Depends on: N31, N37
 - Scope: small businesses that collect contact messages need to answer data requests. Add `GET /api/v1/privacy/export?email=` (`manage_options`) that returns one JSON file with everything stored about that email address (the user account without the hash, content they authored, contact submissions and API token names), and `POST /api/v1/privacy/erase` that, after a `confirm` field equal to the email, deletes contact submissions and anonymises the user account (content kept with `authorId = null`, as in N48) and ends their sessions and tokens. Add a "Privacy" screen that runs both and shows what was found or removed, and a retention setting (`contact_retention_days`, default off) enforced by a scheduled job. Every export and erase is written to an audit log row (who, when, how many records, never the data).
-- Done when: API tests cover export content, erasure, the confirmation check, permission denial, the retention job and the audit row; a Playwright test exports and erases a contact message.
+- Done when: API tests cover export content, erasure, the confirmation check, permission denial, the retention job and the audit row; the Privacy screen and its Playwright test are split off as N103.
+
+### N103 · Privacy screen
+
+- Depends on: N89
+- Scope: split from N89, whose API, retention job and audit log are built (`docs/features/privacy-tools.md`). Add the admin "Privacy" screen as `apps/admin/src/screens/Privacy.screen.tsx` (self-registering, `manage_options`, sidebar entry hidden on 403) with a client in `apps/admin/src/privacy.ts`: an export form that shows what was found (counts) and offers the JSON file as a download, an erase form where the button stays disabled until the address is typed again, a retention form for `contact_retention_days` (empty = off, 1 to 3650), and the audit log table (when, action, who, counts, never the address). Errors from the API are shown next to the field (`field`, `message`). Add `privacy` to the axe screen list in `apps/admin/e2e/a11y.spec.ts`.
+- Done when: unit tests for the client, a Playwright test that sends a contact message through the public form, exports it, erases it and sees both in the audit log, and the axe run passes on the screen.
 
 ### N99 · Plan the next tasks
 

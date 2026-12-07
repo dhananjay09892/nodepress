@@ -35,6 +35,20 @@ async function exercise(h: DatabaseHandle): Promise<void> {
     'Name 1',
   ]);
   expect((await store.list({ limit: 1, offset: 1 })).map((r) => r.name)).toEqual(['Name 2']);
+
+  // Personal data tools: find and delete by address (ignoring case), and by age.
+  await store.insert({ ...row(4), email: 'N2@Example.com' });
+  expect((await store.listByEmail('n2@example.com')).map((r) => r.name)).toEqual([
+    'Name 4',
+    'Name 2',
+  ]);
+  expect(await store.listByEmail('nobody@example.com')).toEqual([]);
+  expect(await store.deleteByEmail('N2@EXAMPLE.COM')).toBe(2);
+  expect(await store.deleteByEmail('n2@example.com')).toBe(0);
+  expect(await store.count()).toBe(2);
+  expect(await store.deleteOlderThan(new Date(Date.now() - 60_000))).toBe(0);
+  expect(await store.deleteOlderThan(new Date(Date.now() + 60_000))).toBe(2);
+  expect(await store.count()).toBe(0);
 }
 
 describe('contact submissions store', () => {

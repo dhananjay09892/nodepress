@@ -95,12 +95,14 @@ describe('GET /api/v1/settings', () => {
       site_title: 'NodePress',
       tagline: '',
       timezone: 'UTC',
+      locale: 'en',
       front_page_id: null,
       posts_per_page: 10,
       discourage_search_engines: false,
       permalink_structure: '/blog/:slug',
       api_public_read: false,
       require_2fa_for_admins: false,
+      author_archives: true,
     });
   });
 

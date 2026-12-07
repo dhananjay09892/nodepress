@@ -1,0 +1,15 @@
+{
+  "skip": "Zum Inhalt springen",
+  "nav.primary": "Hauptmenü",
+  "nav.footer": "Fußbereich",
+  "nav.sidebar": "Seitenleiste",
+  "nav.home": "Startseite",
+  "footer.copyright": "© {site}.",
+  "footer.powered": "Betrieben mit",
+  "notFound.title": "Seite nicht gefunden",
+  "notFound.intro": "Unter dieser Adresse gibt es nichts:",
+  "notFound.home": "Zurück zur Startseite",
+  "front.latestPosts": "Neueste Beiträge",
+  "front.latestNews": "Neueste Neuigkeiten",
+  "front.noPosts": "Noch keine Beiträge."
+}

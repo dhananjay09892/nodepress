@@ -257,6 +257,7 @@ Timeline assumes 1–2 developers part-time; adjust as the team grows.
 
 - [x] Theme loader + template hierarchy
 - [x] Default theme **Aurora** (blog + business layouts, responsive, accessible)
+- [x] Category, tag, custom taxonomy and author archives — routes, template hierarchy, meta, sitemap and Aurora links done (N81); store-level paging and the admin switch are in N101
 - [x] Menus & widgets/sidebar areas — menu service, API, theme menu locations and Aurora menus done (N24); admin Menus screen done (N51); widget service, API, plugin `registerWidget()` and Aurora sidebar done (N52); admin Widgets screen done (N53)
 - [x] Customizer with live preview
 - [x] Page cache + SEO basics (meta, sitemap, RSS, Open Graph) — page cache, sitemap and RSS (N26); meta and Open Graph tags (N54)
@@ -271,6 +272,7 @@ Timeline assumes 1–2 developers part-time; adjust as the team grows.
 - [x] First-party plugin: SEO (N30)
 - [x] First-party plugin: Contact Form (service and API N31; block and SMTP N56; Messages screen N64)
 - [x] First-party plugin: Redirects (service, CSV and API N32; admin screen N57)
+- [ ] Personal data export and erasure for contact messages and user accounts — API, retention job and audit log done (N89, `docs/features/privacy-tools.md`); Privacy screen is N103
 - [x] First-party plugin: Analytics (privacy-friendly) — counting, summary API and retention N69; admin screen N70
 - [ ] Plugin author docs + example repo
 

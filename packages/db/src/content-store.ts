@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { DatabaseHandle } from './index.js';
 import * as pgSchema from './schema.pg.js';
 import * as sqliteSchema from './schema.js';
@@ -45,6 +45,8 @@ export type ContentRowPatch = Partial<Omit<NewContentRow, 'type'>>;
 /** Which rows match. */
 export interface ContentRowFilter {
   type?: string;
+  /** Match any of these types (combined with `type` when both are given). */
+  types?: string[];
   /** Match any of these statuses. */
   statuses?: string[];
   authorId?: number;
@@ -52,6 +54,11 @@ export interface ContentRowFilter {
   slug?: string;
   /** Case-insensitive text the title must contain. `%`, `_` and `\` are matched literally. */
   search?: string;
+  /**
+   * Where `search` looks. Default `['title']`. `excerpt` matches the excerpt column; `body` matches
+   * the stored block JSON as text, so block types and attribute names can match too.
+   */
+  searchIn?: Array<'title' | 'excerpt' | 'body'>;
 }
 
 export interface ContentRowQuery extends ContentRowFilter {
@@ -125,6 +132,10 @@ function build(
   const where = (filter: ContentRowFilter): SQL | undefined => {
     const conditions: SQL[] = [];
     if (filter.type !== undefined) conditions.push(eq(content.type, filter.type));
+    if (filter.types !== undefined) {
+      // An empty list matches nothing rather than everything.
+      conditions.push(filter.types.length > 0 ? inArray(content.type, filter.types) : sql`1 = 0`);
+    }
     if (filter.statuses && filter.statuses.length > 0) {
       conditions.push(inArray(content.status, filter.statuses as sqliteSchema.ContentStatus[]));
     }
@@ -132,7 +143,19 @@ function build(
     if (filter.slug !== undefined) conditions.push(eq(content.slug, filter.slug));
     if (filter.search !== undefined && filter.search !== '') {
       const pattern = `%${filter.search.replace(/[\\%_]/g, '\\$&').toLowerCase()}%`;
-      conditions.push(sql`lower(${content.title}) like ${pattern} escape '\\'`);
+      const fields = filter.searchIn && filter.searchIn.length > 0 ? filter.searchIn : ['title'];
+      const matches: SQL[] = [];
+      if (fields.includes('title')) {
+        matches.push(sql`lower(${content.title}) like ${pattern} escape '\\'`);
+      }
+      if (fields.includes('excerpt')) {
+        matches.push(sql`lower(${content.excerpt}) like ${pattern} escape '\\'`);
+      }
+      if (fields.includes('body')) {
+        matches.push(sql`lower(cast(${content.body} as text)) like ${pattern} escape '\\'`);
+      }
+      const any = or(...matches);
+      if (any) conditions.push(any);
     }
     return conditions.length > 0 ? and(...conditions) : undefined;
   };
