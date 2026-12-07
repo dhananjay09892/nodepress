@@ -32,6 +32,20 @@ describe('preview tokens', () => {
     ).toBe(false);
   });
 
+  it('rejects a spelling of the signature that differs only in the unused trailing bits', () => {
+    const { token } = signPreviewToken(SECRET, subject, { now: NOW });
+    const [exp, sig] = token.split('.') as [string, string];
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const last = alphabet.indexOf(sig.at(-1)!);
+    // Neighbouring characters (index ^ 1) share their top 4 bits, so both decode to the same bytes.
+    const alias = `${exp}.${sig.slice(0, -1)}${alphabet[last ^ 1]}`;
+    expect(
+      Buffer.from(alias.split('.')[1]!, 'base64url').equals(Buffer.from(sig, 'base64url')),
+    ).toBe(true);
+    expect(verifyPreviewToken(SECRET, subject, token, NOW + 1000)).toBe(true);
+    expect(verifyPreviewToken(SECRET, subject, alias, NOW + 1000)).toBe(false);
+  });
+
   it('rejects a tampered signature, a changed expiry and another secret', () => {
     const { token } = signPreviewToken(SECRET, subject, { now: NOW });
     const [exp, sig] = token.split('.') as [string, string];
