@@ -23,6 +23,18 @@ export {
   type Unsubscribe,
   type Logger,
 } from '@nodepress/core';
+export {
+  checkCatalog,
+  createTranslator,
+  formatMessage,
+  localeDirection,
+  normalizeLocale,
+  placeholders,
+  type Catalog,
+  type MessageParams,
+  type Translator,
+  type TranslatorOptions,
+} from './i18n.js';
 export type {
   AdminMenuItemDefinition,
   AdminPageDefinition,

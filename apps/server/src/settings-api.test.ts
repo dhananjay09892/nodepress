@@ -95,6 +95,7 @@ describe('GET /api/v1/settings', () => {
       site_title: 'NodePress',
       tagline: '',
       timezone: 'UTC',
+      locale: 'en',
       front_page_id: null,
       posts_per_page: 10,
       discourage_search_engines: false,

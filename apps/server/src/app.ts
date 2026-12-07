@@ -27,7 +27,7 @@ import { RateLimiter } from '@nodepress/core';
 import type { ContentMetaTableStore, DatabaseHandle } from '@nodepress/db';
 import { Hono, type Context } from 'hono';
 import { createAdminExtensionsRoutes } from './admin-extensions-api.js';
-import { createAdminHandler } from './admin.js';
+import { createAdminHandler, htmlLanguage } from './admin.js';
 import { createAuth, type AuthEnv, type AuthOptions } from './auth.js';
 import { createBackupRoutes, type BackupRoutesOptions } from './backup-api.js';
 import { createContactRoutes, type ContactRoutesOptions } from './contact-api.js';
@@ -37,6 +37,7 @@ import { createTaxonomyRoutes } from './taxonomy-api.js';
 import { createMediaRoutes, createUploadsHandler } from './media.js';
 import { createMenuLocationsRoutes, createMenusRoutes } from './menus-api.js';
 import { createImportRoutes, type ImportRoutesOptions } from './import-api.js';
+import { createHealthRoutes, type HealthRoutesOptions } from './health-api.js';
 import { createRedirectsRoutes, type RedirectsRoutesOptions } from './redirects-api.js';
 import { createPluginRouteDispatcher, type PluginRoutesApiOptions } from './plugin-routes-api.js';
 import { createPluginRoutes, type PluginRoutesOptions } from './plugins-api.js';
@@ -59,6 +60,12 @@ import { cleanSiteUrl, createFeedRoutes, type FeedRoutesOptions } from './feeds.
 import type { Installer } from './installer.js';
 import { securityHeaders, type SecurityHeadersOptions } from './security-headers.js';
 import { createPageCacheMiddleware } from './page-cache.js';
+import {
+  applyPreviewHeaders,
+  createPreviewLinkRoutes,
+  resolvePreview,
+  type DraftPreviewOptions,
+} from './draft-preview.js';
 import {
   backupThemeSettings,
   createThemeSettingsRoutes,
@@ -162,6 +169,11 @@ export interface AppOptions {
   /** The name of the site, read when a page is drawn. Defaults to `np.config.siteName`. */
   siteName?: () => string;
   /**
+   * The site's language (the `locale` setting), read when a page is drawn. It becomes
+   * `<html lang dir>` of the admin app and `locale` / `dir` of theme templates. Default `en`.
+   */
+  locale?: () => string | Promise<string>;
+  /**
    * Enables `/api/v1/menus` and `/api/v1/menu-locations` (needs `auth`): build navigation menus
    * and assign them to the active theme's menu locations, `edit_theme_options` only. With
    * `themes`, templates also receive the assigned menus as `menus`.
@@ -230,6 +242,11 @@ export interface AppOptions {
    */
   redirects?: RedirectsRoutesOptions;
   /**
+   * Enables `/api/v1/health/details` (needs `auth`): the site health checks, `manage_options`
+   * only. The public `/healthz` stays minimal.
+   */
+  health?: HealthRoutesOptions;
+  /**
    * Enables `/api/v1/backup` (needs `auth`): export the site as JSON and import such a file,
    * `manage_options` only.
    */
@@ -284,6 +301,11 @@ export interface AppOptions {
   };
   /** Serves the built admin app (`dir` = its `dist` folder) at `/admin`. */
   admin?: { dir: string };
+  /**
+   * Draft preview links (needs `auth`, `content` and `permalinks`): `POST
+   * /api/v1/content/:type/:id/preview-link` and the signed `/np/preview/:type/:id` page.
+   */
+  draftPreview?: { secret: string; ttlSeconds?: number; now?: () => number };
 }
 
 export function createApp(np: NodePress, database: DatabaseHandle, options: AppOptions = {}): Hono {
@@ -299,6 +321,16 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
 
   const currentSiteName = (): string =>
     options.siteName?.() ?? String(np.config.siteName ?? 'NodePress');
+
+  const previewOptions: DraftPreviewOptions | undefined =
+    options.draftPreview && options.content && options.permalinks
+      ? {
+          content: options.content.service,
+          types: options.content.types,
+          capabilities: options.content.capabilities,
+          ...options.draftPreview,
+        }
+      : undefined;
 
   const sessionAuth = options.auth ? createAuth(options.auth) : undefined;
   if (options.auth && sessionAuth) {
@@ -319,6 +351,7 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
         }),
       );
     }
+    if (previewOptions) app.route('/api/v1', createPreviewLinkRoutes(auth, previewOptions));
     if (options.content?.taxonomies) {
       app.route(
         '/api/v1/taxonomies',
@@ -409,6 +442,9 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
     if (options.redirects) {
       app.route('/api/v1/redirects', createRedirectsRoutes(auth, options.redirects));
     }
+    if (options.health) {
+      app.route('/api/v1/health', createHealthRoutes(auth, np.hooks, options.health));
+    }
     if (options.backup) {
       app.route(
         '/api/v1/backup',
@@ -462,7 +498,10 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
     app.get('/themes/:name/assets/*', createThemeAssetsHandler(options.themes.service));
   }
   if (options.admin) {
-    const admin = createAdminHandler(options.admin);
+    const admin = createAdminHandler({
+      ...options.admin,
+      ...(options.locale ? { locale: options.locale } : {}),
+    });
     app.get('/admin', admin);
     app.get('/admin/*', admin);
   }
@@ -701,8 +740,11 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
         np.logger.warn(`Meta tags could not be built for ${path}: ${String(error)}`);
         return undefined;
       });
+      const { locale, dir } = await htmlLanguage(options.locale, np.logger);
       return await renderTemplate(template.component, {
         siteName,
+        locale,
+        dir,
         path,
         status,
         ...(meta ? { meta } : {}),
@@ -797,6 +839,47 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
 </html>`;
     return c.html(await np.hooks.applyFilters('render:html', html, { path: c.req.path }));
   });
+
+  // A draft or scheduled item on the real front end, for a holder of a signed link. Anything
+  // wrong with the link falls through to the normal 404 below.
+  if (previewOptions && permalinks) {
+    app.get('/np/preview/:type/:id', async (c, next) => {
+      const item = await resolvePreview(
+        previewOptions,
+        c.req.param('type'),
+        c.req.param('id'),
+        c.req.query('token'),
+      );
+      if (!item) return next();
+      applyPreviewHeaders(c);
+      const siteName = currentSiteName();
+      const themed = await renderThemed(
+        { kind: 'content', content: item },
+        c.req.path,
+        siteName,
+        200,
+        c.req.url,
+      );
+      if (themed !== undefined) {
+        return c.html(await np.hooks.applyFilters('render:html', themed, { path: c.req.path }));
+      }
+      return c.html(
+        `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>${escapeHtml(item.title)} | ${escapeHtml(siteName)}</title>
+  </head>
+  <body>
+    <h1>${escapeHtml(item.title)}</h1>
+    ${item.excerpt ? `<p>${escapeHtml(item.excerpt)}</p>` : ''}
+  </body>
+</html>`,
+      );
+    });
+  }
 
   // Front-end search. Registered before the content resolver so `/search` is always the search
   // page. Never cached (the page cache skips this path), `noindex` in the meta tags and headers.

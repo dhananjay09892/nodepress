@@ -35,6 +35,41 @@ const INDEX_CSP =
 export interface AdminHandlerOptions {
   /** Directory with the built admin app (`apps/admin/dist`). */
   dir: string;
+  /** The site's language; written into `<html lang dir>` of the app's `index.html`. */
+  locale?: () => string | Promise<string>;
+}
+
+const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'ug', 'yi', 'dv', 'ckb']);
+
+/**
+ * A valid language tag and its text direction, for `<html lang dir>`. Anything that is not a
+ * valid tag (or that throws) becomes `en`, so the value is always safe inside an attribute.
+ */
+export function languageAttributes(locale: string | undefined): {
+  lang: string;
+  dir: 'ltr' | 'rtl';
+} {
+  try {
+    const lang = Intl.getCanonicalLocales(locale ?? 'en')[0] ?? 'en';
+    return { lang, dir: RTL_LANGUAGES.has(new Intl.Locale(lang).language) ? 'rtl' : 'ltr' };
+  } catch {
+    return { lang: 'en', dir: 'ltr' };
+  }
+}
+
+/** The site's language and direction for a page; a failing source means English. */
+export async function htmlLanguage(
+  locale: (() => string | Promise<string>) | undefined,
+  logger?: { warn(message: string): void },
+): Promise<{ locale: string; dir: 'ltr' | 'rtl' }> {
+  let value: string | undefined;
+  try {
+    value = await locale?.();
+  } catch (error) {
+    logger?.warn(`The site language could not be read: ${String(error)}`);
+  }
+  const { lang, dir } = languageAttributes(value);
+  return { locale: lang, dir };
 }
 
 /**
@@ -92,6 +127,11 @@ export function createAdminHandler(options: AdminHandlerOptions): Handler {
 
     const index = await readFileIn('index.html');
     if (!index) return c.json({ error: 'admin_not_built' }, 404);
-    return send(c, index, 'index.html', 'no-cache');
+    if (!options.locale) return send(c, index, 'index.html', 'no-cache');
+    const { locale, dir } = await htmlLanguage(options.locale);
+    const html = index
+      .toString('utf8')
+      .replace(/<html\b[^>]*>/i, `<html lang="${locale}" dir="${dir}">`);
+    return send(c, Buffer.from(html), 'index.html', 'no-cache');
   };
 }

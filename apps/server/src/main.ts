@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { statfs } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import {
@@ -28,6 +29,7 @@ import {
   createWebhookService,
   createRedirects,
   createContactForm,
+  checkMailUrl,
   createPasswordResetService,
   isEmailAddress,
   isLogMailAdapter,
@@ -45,6 +47,7 @@ import {
   createContentStore,
   createDatabase,
   createJobsStore,
+  migrationStatus,
   createMediaStore,
   createOptionsStore,
   createPasswordResetsStore,
@@ -65,6 +68,7 @@ import { createBodyRenderer } from './body.js';
 import { cleanSiteUrl } from './feeds.js';
 import { createInstaller, type Installer } from './installer.js';
 import { createMailFromEnv } from './mail-setup.js';
+import { buildHealthChecks, recordMailResults } from './health-checks.js';
 import { ThemeSettingsService } from './theme-settings.js';
 
 const port = Number(process.env.PORT ?? 3000);
@@ -371,11 +375,14 @@ if (contactTo && !isEmailAddress(contactTo)) {
   np.logger.warn('CONTACT_TO is not a plain email address; contact messages will not be emailed.');
 }
 const mail = await createMailFromEnv(process.env, np.logger.child('mail'));
+// The mail adapter remembers whether its last send worked, for the Site health screen. `mail`
+// stays the original adapter because isLogMailAdapter() recognises it by identity.
+const mailRecorder = recordMailResults(mail);
 const contact = createContactForm({
   store: createContactSubmissionsStore(database),
   secret: process.env.CONTACT_SECRET || randomBytes(32).toString('hex'),
   to: contactTo && isEmailAddress(contactTo) ? contactTo : undefined,
-  mail,
+  mail: mailRecorder.adapter,
   logger: np.logger.child('contact'),
 });
 const resetBaseUrl = cleanSiteUrl(process.env.SITE_URL);
@@ -385,7 +392,7 @@ const passwordReset =
         store: createPasswordResetsStore(database),
         users,
         hooks: np.hooks,
-        mail,
+        mail: mailRecorder.adapter,
         baseUrl: resetBaseUrl,
         destroySessions: (userId) => sessions.destroyAllForUser(userId),
         siteName: () => siteName,
@@ -404,6 +411,7 @@ const cspSetting = process.env.CONTENT_SECURITY_POLICY;
 const app = createApp(np, database, {
   ...(installer ? { installer } : {}),
   siteName: () => siteName,
+  locale: () => options.get('locale', 'en'),
   security: {
     ...(cspSetting === 'off' ? { csp: false as const } : cspSetting ? { csp: cspSetting } : {}),
     ...(process.env.HSTS === 'off' ? { hsts: false as const } : {}),
@@ -468,6 +476,14 @@ const app = createApp(np, database, {
       }),
   },
   adminExtensions: { capabilities },
+  draftPreview: {
+    // PREVIEW_SECRET (32+ characters) keeps preview links valid across restarts; without it a random
+    // secret is used and links made before a restart stop working.
+    secret:
+      process.env.PREVIEW_SECRET && process.env.PREVIEW_SECRET.length >= 32
+        ? process.env.PREVIEW_SECRET
+        : randomBytes(32).toString('hex'),
+  },
   content: {
     service: content,
     types: contentTypes,
@@ -521,6 +537,62 @@ const app = createApp(np, database, {
     loaded: () => loadedPackages,
   },
   redirects: { redirects, capabilities },
+  health: {
+    capabilities,
+    logger: np.logger.child('health'),
+    secrets: () =>
+      [
+        process.env.CONTACT_SECRET,
+        process.env.MAIL_URL,
+        process.env.DATABASE_URL,
+        process.env.DATABASE_AUTH_TOKEN,
+        process.env.S3_SECRET_ACCESS_KEY,
+        process.env.S3_ACCESS_KEY_ID,
+        process.env.ADMIN_PASSWORD,
+      ].filter((value): value is string => typeof value === 'string' && value.length > 0),
+    checks: () =>
+      buildHealthChecks({
+        database: { ping: () => database.ping(), migrations: () => migrationStatus(database) },
+        jobs: createJobsStore(database),
+        mail: {
+          configured:
+            Boolean(process.env.MAIL_URL) &&
+            !checkMailUrl(process.env.MAIL_URL ?? '') &&
+            isEmailAddress(process.env.MAIL_FROM ?? ''),
+          last: mailRecorder.last,
+        },
+        media: {
+          kind: s3 ? 's3' : 'local',
+          // A harmless read of a key that does not exist (S3), or a write that is deleted again.
+          probe: async () => {
+            const key = `health-probe-${randomBytes(6).toString('hex')}.txt`;
+            if (s3) {
+              await mediaStorage.get(key);
+            } else {
+              await mediaStorage.put(key, new Uint8Array([111, 107]), 'text/plain');
+              await mediaStorage.delete(key);
+            }
+          },
+        },
+        ...(s3
+          ? {}
+          : {
+              disk: {
+                free: async () => {
+                  const stats = await statfs(process.env.MEDIA_DIR ?? './media');
+                  return {
+                    freeBytes: Number(stats.bavail) * Number(stats.bsize),
+                    totalBytes: Number(stats.blocks) * Number(stats.bsize),
+                  };
+                },
+              },
+            }),
+        plugins: () => np.plugins.list(),
+        siteUrl: process.env.SITE_URL,
+        secret: process.env.CONTACT_SECRET,
+        pageCache: !pageCache ? 'off' : process.env.PAGE_CACHE_DIR ? 'disk' : 'memory',
+      }),
+  },
   wordpressImport: {
     content,
     taxonomies,

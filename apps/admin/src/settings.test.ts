@@ -18,6 +18,7 @@ const saved: SettingsValues = {
   site_title: 'NodePress',
   tagline: '',
   timezone: 'UTC',
+  locale: 'en',
   front_page_id: null,
   posts_per_page: 10,
   discourage_search_engines: false,
@@ -72,6 +73,13 @@ describe('diffSettings', () => {
     });
     expect(diffSettings('reading', saved, { ...toDraft(saved), posts_per_page: ' 20 ' })).toEqual({
       posts_per_page: 20,
+    });
+  });
+
+  it('sends a changed language and nothing when it is untouched', () => {
+    expect(diffSettings('general', saved, toDraft(saved))).toEqual({});
+    expect(diffSettings('general', saved, { ...toDraft(saved), locale: 'de' })).toEqual({
+      locale: 'de',
     });
   });
 
