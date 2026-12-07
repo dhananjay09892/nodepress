@@ -265,6 +265,11 @@ export {
   type PasswordResetsTableStore,
 } from './password-resets-store.js';
 export {
+  createTwoFactorStore,
+  type TwoFactorRow,
+  type TwoFactorTableStore,
+} from './two-factor-store.js';
+export {
   createContentStore,
   type ContentRow,
   type NewContentRow,

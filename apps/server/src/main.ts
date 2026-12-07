@@ -34,6 +34,8 @@ import {
   RETENTION_OPTION,
   checkMailUrl,
   createPasswordResetService,
+  createTwoFactorService,
+  MIN_SERVER_SECRET_LENGTH,
   isEmailAddress,
   isLogMailAdapter,
   createDiskPageCache,
@@ -54,6 +56,7 @@ import {
   createMediaStore,
   createOptionsStore,
   createPasswordResetsStore,
+  createTwoFactorStore,
   createContactSubmissionsStore,
   createPrivacyAuditStore,
   createPluginsStore,
@@ -453,6 +456,24 @@ if (!passwordReset) {
   );
 }
 
+// Two-factor authentication encrypts its secrets with keys derived from SERVER_SECRET; without a
+// long enough one the feature stays off rather than storing secrets weakly.
+const serverSecret = process.env.SERVER_SECRET;
+const twoFactor =
+  serverSecret && serverSecret.length >= MIN_SERVER_SECRET_LENGTH
+    ? createTwoFactorService({
+        store: createTwoFactorStore(database),
+        hooks: np.hooks,
+        serverSecret,
+        issuer: () => siteName,
+      })
+    : undefined;
+if (!twoFactor) {
+  np.logger.info(
+    `Two-factor authentication is off: set SERVER_SECRET (${MIN_SERVER_SECRET_LENGTH}+ random characters) to enable it.`,
+  );
+}
+
 // Security headers are on by default. CONTENT_SECURITY_POLICY replaces the default policy ("off"
 // sends none, for a reverse proxy that sets its own); HSTS=off never sends Strict-Transport-Security.
 const cspSetting = process.env.CONTENT_SECURITY_POLICY;
@@ -660,6 +681,16 @@ const app = createApp(np, database, {
     // "Forgot password" needs real email and a fixed public address for the link (never taken
     // from the request, whose Host header an attacker controls).
     ...(passwordReset ? { passwordReset: { service: passwordReset } } : {}),
+    // The setting `require_2fa_for_admins` makes administrators set up TOTP before using the admin.
+    ...(twoFactor
+      ? {
+          twoFactor: {
+            service: twoFactor,
+            requireForAdmins: async () =>
+              (await options.get('require_2fa_for_admins', false)) === true,
+          },
+        }
+      : {}),
     // Cookies are Secure by default; set COOKIE_SECURE=false only for plain-HTTP local development.
     secureCookies: process.env.COOKIE_SECURE !== 'false',
     trustProxy: process.env.TRUST_PROXY === 'true',

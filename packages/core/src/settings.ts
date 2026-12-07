@@ -37,6 +37,8 @@ export interface Settings {
   discourage_search_engines: boolean;
   permalink_structure: string;
   api_public_read: boolean;
+  /** Administrators must turn on two-factor authentication before they can use the admin. */
+  require_2fa_for_admins: boolean;
   author_archives: boolean;
 }
 
@@ -52,6 +54,7 @@ export const SETTING_DEFAULTS: Readonly<Settings> = {
   discourage_search_engines: false,
   permalink_structure: DEFAULT_POST_PATTERN,
   api_public_read: false,
+  require_2fa_for_admins: false,
   author_archives: true,
 };
 
@@ -232,6 +235,7 @@ export class SettingsService {
         return value;
       case 'discourage_search_engines':
       case 'api_public_read':
+      case 'require_2fa_for_admins':
       case 'author_archives':
         return bool(key, value);
       case 'permalink_structure':

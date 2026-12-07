@@ -50,6 +50,7 @@ describe('SettingsService', () => {
       discourage_search_engines: true,
       permalink_structure: '/:year/:month/:slug',
       api_public_read: true,
+      require_2fa_for_admins: true,
       author_archives: false,
     });
     expect(all).toEqual({
@@ -62,6 +63,7 @@ describe('SettingsService', () => {
       discourage_search_engines: true,
       permalink_structure: '/:year/:month/:slug',
       api_public_read: true,
+      require_2fa_for_admins: true,
       author_archives: false,
     });
     expect(await options.get('permalink_structure')).toBe('/:year/:month/:slug');
@@ -108,6 +110,7 @@ describe('SettingsService', () => {
     ['posts_per_page', '10'],
     ['discourage_search_engines', 'yes'],
     ['api_public_read', 1],
+    ['require_2fa_for_admins', 'on'],
     ['author_archives', 'no'],
     ['permalink_structure', ''],
     ['permalink_structure', 'no-leading-slash'],

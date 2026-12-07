@@ -204,6 +204,14 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Scope: optional TOTP 2FA (RFC 6238, 30 s, 6 digits, implemented with `node:crypto`, no new dependency). A user enables it on the Profile screen: the server makes a secret (stored encrypted with a key derived from the server secret), shows a `otpauth://` URI and a text key (the QR code is drawn in the browser from the URI by a small local encoder, no external service), and activates it after one valid code; 10 one-time recovery codes are shown once and stored hashed. Login then asks for a code (accepting the previous and next step for clock drift, each code usable once, rate limited together with the password attempts). An administrator can reset another user's 2FA (`edit_users`) and a setting `require_2fa_for_admins` can force it for administrators. Hooks: `auth:2fa-required` filter so plugins can add other factors.
 - Done when: tests cover the RFC 6238 test vectors, drift, code reuse, recovery codes, the rate limit, the admin reset and that no secret is returned after set-up; a Playwright test enables 2FA and logs in with a generated code.
 
+- Status: server side built (see `docs/features/two-factor.md`); the Playwright test and the admin screens are N104.
+
+### N104 · Admin UI for two-factor authentication
+
+- Depends on: N85
+- Scope: follow-up to N85, which delivered the server side (TOTP module, `/api/v1/auth/2fa` set-up, confirm, disable and status routes, the `POST /api/v1/auth/login/2fa` step, recovery codes, `DELETE /api/v1/users/:id/2fa`, the `require_2fa_for_admins` setting and `GET /api/v1/auth/features`' `twoFactor` flag). Add the screens. A `TwoFactor.section.tsx` on the Profile screen (asks for the password, shows the text key and a QR code drawn in the browser from the `otpauth://` URI by a small local encoder with no new package and no external service, asks for the first code, shows the 10 recovery codes once with copy and download, offers disable with password and code). The login screen shows a code field (with a "use a recovery code" switch) when the password step answers `twoFactorRequired`, and also drives other `factors` ids as a generic code field. The Users screen gets "Reset two-factor" for administrators with `edit_users`. The Settings screen gets the `require_2fa_for_admins` switch, and an administrator who gets `two_factor_setup_required` is sent to the Profile section.
+- Done when: unit tests cover the QR encoder (known matrices) and the form helpers; a Playwright test enables 2FA with a generated code and logs in with one (the test server sets `SERVER_SECRET`); the axe run covers the profile section and the login code step.
+
 ### N21 · Admin extension points
 
 - Depends on: N20

@@ -169,9 +169,9 @@ describe('POST /api/v1/auth/password-reset', () => {
 
   it('reports on /features whether the link should be offered', async () => {
     const on = await build().app.request(`${BASE}/features`);
-    expect(await on.json()).toEqual({ passwordReset: true });
+    expect(await on.json()).toMatchObject({ passwordReset: true });
     const off = await build({ configured: false }).app.request(`${BASE}/features`);
-    expect(await off.json()).toEqual({ passwordReset: false });
+    expect(await off.json()).toMatchObject({ passwordReset: false });
   });
 
   it('rejects other content types and a missing email', async () => {
