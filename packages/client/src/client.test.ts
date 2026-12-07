@@ -156,7 +156,9 @@ describe('pagination with all()', () => {
   });
 
   it('stops on an empty page even when the total is larger', async () => {
-    const { fetch, calls } = fake(() => ({ body: { items: [], total: 99, limit: 100, offset: 0 } }));
+    const { fetch, calls } = fake(() => ({
+      body: { items: [], total: 99, limit: 100, offset: 0 },
+    }));
     const posts = createClient({ baseUrl: 'https://example.com', fetch }).content('post');
     const seen = [];
     for await (const post of posts.all()) seen.push(post);
@@ -169,7 +171,11 @@ describe('pagination with all()', () => {
 describe('the token', () => {
   it('sends a static token as a Bearer header', async () => {
     const { fetch, calls } = fake(() => ({ body: { types: [] } }));
-    await createClient({ baseUrl: 'https://example.com', token: 'np_secret', fetch }).contentTypes();
+    await createClient({
+      baseUrl: 'https://example.com',
+      token: 'np_secret',
+      fetch,
+    }).contentTypes();
     expect(calls[0]?.headers.Authorization).toBe('Bearer np_secret');
   });
 
@@ -188,7 +194,11 @@ describe('the token', () => {
 
   it('sends no header when the function returns nothing', async () => {
     const { fetch, calls } = fake(() => ({ body: { types: [] } }));
-    await createClient({ baseUrl: 'https://example.com', token: () => undefined, fetch }).contentTypes();
+    await createClient({
+      baseUrl: 'https://example.com',
+      token: () => undefined,
+      fetch,
+    }).contentTypes();
     expect(calls[0]?.headers.Authorization).toBeUndefined();
   });
 
@@ -279,7 +289,9 @@ describe('errors', () => {
 describe('writes', () => {
   it('creates, updates and trashes items', async () => {
     const { fetch, calls } = fake((seen) =>
-      seen.method === 'DELETE' ? { body: item(4) } : { status: seen.method === 'POST' ? 201 : 200, body: item(4) },
+      seen.method === 'DELETE'
+        ? { body: item(4) }
+        : { status: seen.method === 'POST' ? 201 : 200, body: item(4) },
     );
     const posts = createClient({ baseUrl: 'https://example.com', token: 't', fetch }).content<{
       subtitle: string;
@@ -287,7 +299,9 @@ describe('writes', () => {
     await posts.create({ title: 'New', status: 'draft', meta: { subtitle: 'Hi' } });
     await posts.update(4, { meta: { subtitle: null } });
     await posts.remove(4);
-    expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}${new URL(c.url).search}`)).toEqual([
+    expect(
+      calls.map((c) => `${c.method} ${new URL(c.url).pathname}${new URL(c.url).search}`),
+    ).toEqual([
       'POST /api/v1/content/post',
       'PATCH /api/v1/content/post/4',
       'DELETE /api/v1/content/post/4',
@@ -376,9 +390,9 @@ describe('publicReadEnabled', () => {
   it('is false when the site answers 401 or 403', async () => {
     for (const status of [401, 403]) {
       const { fetch } = fake(() => ({ status, body: { error: 'unauthorized' } }));
-      expect(await createClient({ baseUrl: 'https://example.com', fetch }).publicReadEnabled()).toBe(
-        false,
-      );
+      expect(
+        await createClient({ baseUrl: 'https://example.com', fetch }).publicReadEnabled(),
+      ).toBe(false);
     }
   });
 

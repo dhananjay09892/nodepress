@@ -163,9 +163,14 @@ export class NodePressClient {
         body = JSON.parse(text);
       } catch (error) {
         if (response.ok) {
-          throw new NodePressError(response.status, 'invalid_response', 'The response is not JSON', {
-            cause: error,
-          });
+          throw new NodePressError(
+            response.status,
+            'invalid_response',
+            'The response is not JSON',
+            {
+              cause: error,
+            },
+          );
         }
         body = undefined;
       }
@@ -211,7 +216,10 @@ export class NodePressClient {
 
     const api: ContentApi<TMeta> = {
       list: list as ContentApi<TMeta>['list'],
-      get: (async (itemId: number, options: { fields?: readonly ContentField[] } & RequestOptions = {}) =>
+      get: (async (
+        itemId: number,
+        options: { fields?: readonly ContentField[] } & RequestOptions = {},
+      ) =>
         this.#request({
           method: 'GET',
           path: `${base}/${id(itemId)}`,
@@ -301,7 +309,9 @@ export class NodePressClient {
    */
   mediaUrl(media: Pick<Media, 'url' | 'variants'> | string, variant?: string): string {
     const raw =
-      typeof media === 'string' ? media : ((variant ? media.variants[variant] : undefined) ?? media.url);
+      typeof media === 'string'
+        ? media
+        : ((variant ? media.variants[variant] : undefined) ?? media.url);
     if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith('//')) return raw;
     return `${this.baseUrl}${raw.startsWith('/') ? '' : '/'}${raw}`;
   }

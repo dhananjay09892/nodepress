@@ -20,12 +20,18 @@ const doc: OpenApiDocument = {
           mood: { anyOf: [{ type: 'string', enum: ['calm', 'busy'] }, { type: 'null' }] },
           related: { anyOf: [{ type: 'array', items: { type: 'integer' } }, { type: 'null' }] },
           intro: {
-            anyOf: [{ type: 'array', items: { $ref: '#/components/schemas/Block' } }, { type: 'null' }],
+            anyOf: [
+              { type: 'array', items: { $ref: '#/components/schemas/Block' } },
+              { type: 'null' },
+            ],
           },
-          'seo-title': { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'Search title.' },
+          'seo-title': {
+            anyOf: [{ type: 'string' }, { type: 'null' }],
+            description: 'Search title.',
+          },
         },
       },
-      'ContentMeta_case_study': {
+      ContentMeta_case_study: {
         type: 'object',
         properties: { client: { anyOf: [{ type: 'string' }, { type: 'null' }] } },
       },

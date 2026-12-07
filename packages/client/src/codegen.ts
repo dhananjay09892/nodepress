@@ -108,6 +108,10 @@ export function generateTypes(document: OpenApiDocument): string {
     map.push(`  ${key(typeName)}: ${interfaceName};`);
   }
   lines.push('/** Content type name to the type of its custom fields. */');
-  lines.push(map.length > 0 ? `export interface ContentMeta {\n${map.join('\n')}\n}` : 'export type ContentMeta = Record<string, never>;');
+  lines.push(
+    map.length > 0
+      ? `export interface ContentMeta {\n${map.join('\n')}\n}`
+      : 'export type ContentMeta = Record<string, never>;',
+  );
   return `${lines.join('\n')}\n`;
 }

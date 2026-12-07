@@ -58,7 +58,9 @@ export function errorFromResponse(status: number, body: unknown): NodePressError
   }
   const code = typeof body.error === 'string' ? body.error : `http_${status}`;
   const message =
-    typeof body.message === 'string' ? body.message : `Request failed with status ${status} (${code})`;
+    typeof body.message === 'string'
+      ? body.message
+      : `Request failed with status ${status} (${code})`;
   const issues = Array.isArray(body.issues)
     ? body.issues.flatMap((issue): FieldIssue[] =>
         isRecord(issue) && typeof issue.message === 'string'
