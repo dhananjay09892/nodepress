@@ -1,10 +1,19 @@
 # Two-factor authentication (TOTP)
 
-A user can protect their account with a time-based one-time code from an authenticator app (RFC 6238: HMAC-SHA-1, 30 second steps, 6 digits). It is built with `node:crypto` only; there is no extra dependency. The admin screens are a follow-up (N104); everything below is the API.
+A user can protect their account with a time-based one-time code from an authenticator app (RFC 6238: HMAC-SHA-1, 30 second steps, 6 digits). It is built with `node:crypto` only; there is no extra dependency.
 
 ## Switching it on
 
 Set `SERVER_SECRET` to 32 or more random characters (for example `openssl rand -hex 32`). Keys for the TOTP secrets, the recovery codes and the login challenges are derived from it (HKDF-SHA-256, one key per purpose). Keep it stable: if it changes, existing 2FA secrets can no longer be decrypted and those users are locked out until an administrator resets their 2FA. Without it the feature is off: logins never ask for a code and the routes answer `501`. `GET /api/v1/auth/features` reports `twoFactor: true | false`.
+
+## In the admin
+
+- **Profile → Two-factor authentication**: enter your password, scan the QR code (or type the key), enter the first code. The 10 recovery codes are then shown once, with Copy and Download. Turning it off needs the password and a code or recovery code.
+- **Sign in**: after the password, a code field appears, with a switch to a recovery code. A factor added by a plugin gets the same generic code field.
+- **Users → Edit**: administrators get "Reset two-factor" for other users.
+- **Settings → General**: "Require two-factor authentication for administrators". An administrator who has not set it up is sent to the Profile screen.
+
+These appear only when the site has `SERVER_SECRET` set (the Profile section then says it is not turned on). The QR code is drawn in the browser by `apps/admin/src/qr.ts` (byte mode, level M, no package), so the secret never goes to another service. The rest of this page is the API.
 
 ## Setting up (cookie session, CSRF token required)
 

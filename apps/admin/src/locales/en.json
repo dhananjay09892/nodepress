@@ -25,5 +25,15 @@
   "nav.users": "Users",
   "nav.settings": "Settings",
   "settings.language": "Language",
-  "settings.languageHint": "The language of the site and the admin screens."
+  "settings.languageHint": "The language of the site and the admin screens.",
+  "login.code": "Code from your authenticator app",
+  "login.recoveryCode": "Recovery code",
+  "login.factorCode": "Code ({factor})",
+  "login.verify": "Verify",
+  "login.useRecovery": "Use a recovery code",
+  "login.useApp": "Use your authenticator app",
+  "login.useFactor": "Use {factor}",
+  "login.startOver": "Back to sign in",
+  "error.invalid_code": "That code is not valid.",
+  "error.invalid_challenge": "Your sign-in expired. Enter your password again."
 }
