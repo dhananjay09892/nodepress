@@ -25,5 +25,15 @@
   "nav.users": "Benutzer",
   "nav.settings": "Einstellungen",
   "settings.language": "Sprache",
-  "settings.languageHint": "Die Sprache der Website und der Admin-Oberfläche."
+  "settings.languageHint": "Die Sprache der Website und der Admin-Oberfläche.",
+  "login.code": "Code aus deiner Authenticator-App",
+  "login.recoveryCode": "Wiederherstellungscode",
+  "login.factorCode": "Code ({factor})",
+  "login.verify": "Bestätigen",
+  "login.useRecovery": "Wiederherstellungscode verwenden",
+  "login.useApp": "Authenticator-App verwenden",
+  "login.useFactor": "{factor} verwenden",
+  "login.startOver": "Zurück zur Anmeldung",
+  "error.invalid_code": "Dieser Code ist ungültig.",
+  "error.invalid_challenge": "Deine Anmeldung ist abgelaufen. Gib dein Passwort erneut ein."
 }

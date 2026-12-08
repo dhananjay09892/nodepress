@@ -27,7 +27,8 @@ export class ProfileApiError extends ApiError {
   }
 }
 
-async function failure(res: Response): Promise<ProfileApiError> {
+/** The error for a failed response, with the server's `field` and `message`. */
+export async function failure(res: Response): Promise<ProfileApiError> {
   let field: string | undefined;
   let detail: string | undefined;
   try {

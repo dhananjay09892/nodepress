@@ -50,13 +50,30 @@ export async function fetchSession(): Promise<Session | null> {
   return { user: body.user, csrfToken: body.csrfToken };
 }
 
-export async function login(email: string, password: string): Promise<Session> {
+/** The password was right but a second step is needed; no session exists yet. */
+export interface TwoFactorChallenge {
+  /** Factor ids: `totp`, `recovery`, or ones a plugin added. */
+  factors: string[];
+  challenge: string;
+}
+
+export function isChallenge(result: Session | TwoFactorChallenge): result is TwoFactorChallenge {
+  return 'challenge' in result;
+}
+
+export async function login(
+  email: string,
+  password: string,
+): Promise<Session | TwoFactorChallenge> {
   const res = await request('/api/v1/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
   });
   if (!res.ok) throw await toError(res);
-  const body = (await res.json()) as { user: SessionUser; csrfToken: string };
+  const body = (await res.json()) as Session & TwoFactorChallenge & { twoFactorRequired?: boolean };
+  if (body.twoFactorRequired === true) {
+    return { factors: body.factors, challenge: body.challenge };
+  }
   return { user: body.user, csrfToken: body.csrfToken };
 }
 
@@ -80,6 +97,10 @@ export function describeError(error: unknown): string {
         return t('error.invalid_request');
       case 'forbidden':
         return t('error.forbidden');
+      case 'invalid_code':
+        return t('error.invalid_code');
+      case 'invalid_challenge':
+        return t('error.invalid_challenge');
       default:
         return t('error.generic');
     }

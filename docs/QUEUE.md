@@ -211,6 +211,7 @@ The daily builder (a Claude scheduled task) takes **one task per run**, top to b
 - Depends on: N85
 - Scope: follow-up to N85, which delivered the server side (TOTP module, `/api/v1/auth/2fa` set-up, confirm, disable and status routes, the `POST /api/v1/auth/login/2fa` step, recovery codes, `DELETE /api/v1/users/:id/2fa`, the `require_2fa_for_admins` setting and `GET /api/v1/auth/features`' `twoFactor` flag). Add the screens. A `TwoFactor.section.tsx` on the Profile screen (asks for the password, shows the text key and a QR code drawn in the browser from the `otpauth://` URI by a small local encoder with no new package and no external service, asks for the first code, shows the 10 recovery codes once with copy and download, offers disable with password and code). The login screen shows a code field (with a "use a recovery code" switch) when the password step answers `twoFactorRequired`, and also drives other `factors` ids as a generic code field. The Users screen gets "Reset two-factor" for administrators with `edit_users`. The Settings screen gets the `require_2fa_for_admins` switch, and an administrator who gets `two_factor_setup_required` is sent to the Profile section.
 - Done when: unit tests cover the QR encoder (known matrices) and the form helpers; a Playwright test enables 2FA with a generated code and logs in with one (the test server sets `SERVER_SECRET`); the axe run covers the profile section and the login code step.
+- Status: built (see `docs/features/two-factor.md`).
 
 ### N21 · Admin extension points
 

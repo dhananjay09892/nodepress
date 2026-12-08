@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, describeError, fetchSession, login, logout } from './api.js';
+import { ApiError, describeError, fetchSession, isChallenge, login, logout } from './api.js';
 
 function stubFetch(response: Response) {
   const fn = vi.fn(async (_input: string, _init?: RequestInit) => response);
@@ -34,12 +34,18 @@ describe('admin API client', () => {
   it('posts credentials as JSON on login', async () => {
     const user = { id: 1, email: 'a@example.test', displayName: 'A', role: 'administrator' };
     const fetchFn = stubFetch(json({ user, csrfToken: 'csrf2', expiresAt: 'x' }));
-    const session = await login('a@example.test', 'pw');
-    expect(session.csrfToken).toBe('csrf2');
+    expect(await login('a@example.test', 'pw')).toEqual({ user, csrfToken: 'csrf2' });
     const init = fetchFn.mock.calls[0]?.[1];
     expect(init?.method).toBe('POST');
     expect(init?.body).toBe(JSON.stringify({ email: 'a@example.test', password: 'pw' }));
     expect(new Headers(init?.headers).get('content-type')).toBe('application/json');
+  });
+
+  it('hands back the challenge when the account needs a second step', async () => {
+    stubFetch(json({ twoFactorRequired: true, factors: ['totp', 'recovery'], challenge: 't1' }));
+    const result = await login('a@example.test', 'pw');
+    expect(result).toEqual({ factors: ['totp', 'recovery'], challenge: 't1' });
+    expect(isChallenge(result)).toBe(true);
   });
 
   it('surfaces the API error code when login fails', async () => {

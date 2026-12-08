@@ -4,9 +4,9 @@ import { expect, type Page } from '@playwright/test';
 export const EMAIL = 'admin@example.test';
 export const PASSWORD = 'e2e-test-password-1';
 
-export async function signIn(page: Page) {
+export async function signIn(page: Page, email = EMAIL) {
   await page.goto('/admin/login');
-  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/admin\/$/);

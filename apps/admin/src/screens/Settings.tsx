@@ -19,6 +19,7 @@ import {
   type SettingsSection,
   type SettingsValues,
 } from '../settings.js';
+import { fetchTwoFactorFeature } from '../two-factor.js';
 
 const buttonClass =
   'rounded border border-slate-400 bg-white px-3 py-1.5 text-sm text-slate-900 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50';
@@ -103,6 +104,11 @@ function SectionForm({
     enabled: section === 'reading',
   });
   const [custom, setCustom] = useState(presetFor(saved.permalink_structure) === 'custom');
+  const twoFactor = useQuery({
+    queryKey: ['two-factor-feature'],
+    queryFn: fetchTwoFactorFeature,
+    enabled: section === 'general',
+  });
 
   if (section === 'general') {
     return (
@@ -155,6 +161,15 @@ function SectionForm({
             ))}
           </select>
         </Field>
+        {twoFactor.data === true && (
+          <Check
+            id="set-require-2fa"
+            label="Require two-factor authentication for administrators"
+            hint="Administrators without it, you included, must set it up before doing anything else."
+            checked={draft.require_2fa_for_admins}
+            onChange={(value) => set('require_2fa_for_admins', value)}
+          />
+        )}
       </>
     );
   }
@@ -287,6 +302,8 @@ function SettingsForm({ section, saved }: { section: SettingsSection; saved: Set
     onSuccess: (values) => {
       queryClient.setQueryData(['settings'], values);
       setLocale(values.locale);
+      // The requirement may now apply to the person saving.
+      void queryClient.invalidateQueries({ queryKey: ['two-factor'] });
       setStatus(`${SECTION_LABELS[section]} settings saved.`);
     },
     onMutate: () => setStatus(''),

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
-import { Link, Outlet, useNavigate } from '@tanstack/react-router';
+import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
+import { useEffect } from 'react';
 import { logout } from '../api.js';
 import { fetchExtensions } from '../extensions.js';
 import { fetchMenus } from '../menus.js';
@@ -11,6 +12,7 @@ import type { AdminScreen } from '../screen-types.js';
 import { NAV_ITEMS } from '../nav.js';
 import { useI18n } from '../i18n.js';
 import { sessionQuery } from '../session.js';
+import { fetchTwoFactorStatus } from '../two-factor.js';
 
 const linkClass = 'block rounded px-3 py-2 text-sm text-slate-200 hover:bg-slate-700';
 const activeClass = { className: `${linkClass} bg-slate-700 font-medium text-white` };
@@ -72,6 +74,18 @@ export function Shell() {
     staleTime: 60_000,
     retry: false,
   });
+
+  // An administrator who has to turn on two-factor can do nothing else until they have.
+  const twoFactor = useQuery({
+    queryKey: ['two-factor', session?.user.id],
+    queryFn: fetchTwoFactorStatus,
+    staleTime: 60_000,
+  });
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const mustSetUp = twoFactor.data?.setupRequired === true;
+  useEffect(() => {
+    if (mustSetUp && !pathname.endsWith('/profile')) void navigate({ to: '/profile' as never });
+  }, [mustSetUp, pathname, navigate]);
 
   const signOut = useMutation({
     mutationFn: async () => {

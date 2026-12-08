@@ -24,6 +24,7 @@ const saved: SettingsValues = {
   discourage_search_engines: false,
   permalink_structure: '/blog/:slug',
   api_public_read: false,
+  require_2fa_for_admins: false,
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -149,5 +150,13 @@ describe('API calls', () => {
   it('lists published pages', async () => {
     stubFetch(200, { items: [{ id: 3, title: 'About', slug: 'about' }] });
     expect(await fetchPublishedPages()).toEqual([{ id: 3, title: 'About' }]);
+  });
+});
+
+describe('two-factor requirement', () => {
+  it('is saved from the General screen only', () => {
+    const draft = { ...toDraft(saved), require_2fa_for_admins: true };
+    expect(diffSettings('general', saved, draft)).toEqual({ require_2fa_for_admins: true });
+    expect(diffSettings('reading', saved, draft)).toEqual({});
   });
 });
