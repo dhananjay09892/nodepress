@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api.js';
-import {
-  factorChoices,
-  groupSecret,
-  recoveryCodesText,
-  validateCode,
-} from './two-factor-form.js';
+import { factorChoices, groupSecret, recoveryCodesText, validateCode } from './two-factor-form.js';
 import {
   beginSetup,
   describeTwoFactorError,

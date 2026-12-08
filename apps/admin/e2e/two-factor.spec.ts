@@ -83,7 +83,9 @@ test('enable two-factor, sign in with a code and a recovery code, then reset it'
   const recoveryCode = (await codes.first().textContent())!;
   await expectNoSeriousViolations(user, 'two-factor recovery codes');
   await user.getByRole('button', { name: 'I have saved them' }).click();
-  await expect(user.getByRole('form', { name: 'Turn off two-factor authentication' })).toBeVisible();
+  await expect(
+    user.getByRole('form', { name: 'Turn off two-factor authentication' }),
+  ).toBeVisible();
 
   // The password alone is no longer enough. The next step's code, as each code works once.
   await signOut(user);
