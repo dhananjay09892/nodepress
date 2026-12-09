@@ -1132,6 +1132,91 @@ describe('custom fields, terms and public reads', () => {
     });
   });
 
+  describe('repeater and group fields', () => {
+    const profile = (meta: Json) => ({ title: 'Ada', meta });
+
+    beforeEach(() => {
+      types.register({
+        name: 'profile',
+        fields: [
+          {
+            name: 'links',
+            type: 'repeater',
+            maxItems: 3,
+            fields: [
+              { name: 'label', type: 'text' },
+              { name: 'url', type: 'text', required: true, pattern: '^https://' },
+            ],
+          },
+          {
+            name: 'seo',
+            type: 'group',
+            fields: [{ name: 'title', type: 'text', maxLength: 60 }],
+          },
+        ],
+      });
+    });
+
+    it('stores nested values and returns them unchanged', async () => {
+      const meta = {
+        links: [{ label: 'Home', url: 'https://example.com' }, { url: 'https://example.org' }],
+        seo: { title: 'Ada Lovelace' },
+      };
+      const created = await call('POST', '/content/profile', 'author', profile(meta));
+      expect(created.status).toBe(201);
+      const got = await call('GET', `/content/profile/${created.json!.item.id}`, 'author');
+      expect(got.json!.item.meta).toEqual(meta);
+
+      const patch = await call('PATCH', `/content/profile/${created.json!.item.id}`, 'author', {
+        meta: { links: [{ url: 'https://new.example' }] },
+      });
+      expect(patch.json!.item.meta).toEqual({ ...meta, links: [{ url: 'https://new.example' }] });
+    });
+
+    it('rejects bad nested values with the path of the field', async () => {
+      const res = await call(
+        'POST',
+        '/content/profile',
+        'author',
+        profile({ links: [{ url: 'https://ok.example' }, { label: 'x' }, { url: 'ftp://no' }] }),
+      );
+      expect(res.status).toBe(400);
+      const paths = (res.json!.issues as { path: string }[]).map((i) => i.path).sort();
+      expect(paths).toEqual(['links[1].url', 'links[2].url']);
+      expect(res.json!.message).toContain('links[1].url');
+      const tooMany = await call(
+        'POST',
+        '/content/profile',
+        'author',
+        profile({ links: Array.from({ length: 4 }, () => ({ url: 'https://a.example' })) }),
+      );
+      expect(tooMany.status).toBe(400);
+      expect(tooMany.json!.issues[0].path).toBe('links');
+    });
+
+    it('describes the fields in the OpenAPI document', async () => {
+      const res = await call('GET', '/openapi.json', null);
+      const props = res.json!.components.schemas.ContentMeta_profile.properties;
+      expect(props.links.anyOf[0]).toEqual({
+        type: 'array',
+        maxItems: 3,
+        items: {
+          type: 'object',
+          required: ['url'],
+          additionalProperties: false,
+          properties: {
+            label: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+            url: { type: 'string', pattern: '^https://' },
+          },
+        },
+      });
+      expect(props.seo.anyOf[0].type).toBe('object');
+      expect(props.seo.anyOf[0].properties.title.anyOf[0].maxLength).toBe(60);
+      const field = res.json!.components.schemas.FieldDefinition;
+      expect(field.properties.type.enum).toEqual(expect.arrayContaining(['group', 'repeater']));
+    });
+  });
+
   describe('OpenAPI document', () => {
     it('describes custom fields, terms and the public read setting', async () => {
       await options.set('api_public_read', true);

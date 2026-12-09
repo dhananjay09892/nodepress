@@ -291,6 +291,42 @@ describe('custom post fields', () => {
     expect(types.validate('post', { subtitle: 'x'.repeat(81) }).ok).toBe(false);
   });
 
+  it('lets a plugin add a repeater field and validates its items', async () => {
+    const { np } = await boot(
+      definePlugin({
+        name: 'link-list',
+        setup({ admin }) {
+          admin.addPostField({
+            field: {
+              name: 'links',
+              type: 'repeater',
+              maxItems: 5,
+              fields: [
+                { name: 'label', type: 'text' },
+                { name: 'url', type: 'text', required: true },
+              ],
+            },
+          });
+          expect(() =>
+            admin.addPostField({
+              field: {
+                name: 'bad',
+                type: 'group',
+                fields: [{ name: 'x', type: 'select' } as never],
+              },
+            }),
+          ).toThrow(/Invalid field/);
+        },
+      }),
+    );
+    const types = createContentTypeRegistry({ hooks: np.hooks, logger: silentLogger });
+    await types.refresh();
+    expect(types.get('post')?.fields.map((f) => f.name)).toEqual(['featured_image', 'links']);
+    expect(types.validate('post', { links: [{ url: 'https://a.example' }] }).ok).toBe(true);
+    const bad = types.validate('post', { links: [{ label: 'no url' }] });
+    expect(bad).toMatchObject({ ok: false, issues: [{ path: 'links[0].url' }] });
+  });
+
   it('can target other content types', async () => {
     const { np } = await boot(
       definePlugin({

@@ -289,3 +289,204 @@ describe('plugin path', () => {
     expect(registry.list()).toHaveLength(2);
   });
 });
+
+describe('repeater and group fields', () => {
+  const links: ContentTypeDefinition = {
+    name: 'profile',
+    fields: [
+      {
+        name: 'links',
+        type: 'repeater',
+        minItems: 1,
+        maxItems: 3,
+        fields: [
+          { name: 'label', type: 'text', maxLength: 10 },
+          { name: 'url', type: 'text', required: true },
+          { name: 'new_tab', type: 'boolean', default: false },
+        ],
+      },
+      {
+        name: 'seo',
+        type: 'group',
+        required: true,
+        fields: [
+          { name: 'title', type: 'text', required: true },
+          { name: 'noindex', type: 'boolean', default: false },
+          { name: 'published', type: 'date' },
+        ],
+      },
+    ],
+  };
+  const make = () => {
+    const registry = createContentTypeRegistry();
+    registry.register(links);
+    return registry;
+  };
+  const paths = (result: ReturnType<ContentTypeRegistry['validate']>) =>
+    result.ok ? [] : result.issues.map((i) => i.path);
+
+  it('validates a group and a repeater, filling nested defaults and normalising dates', () => {
+    const result = make().validate('profile', {
+      links: [{ url: 'https://a.example' }],
+      seo: { title: 'Hi', published: '2026-01-02' },
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        links: [{ url: 'https://a.example', new_tab: false }],
+        seo: { title: 'Hi', noindex: false, published: '2026-01-02T00:00:00.000Z' },
+      },
+    });
+  });
+
+  it('reports errors with the path of the nested field', () => {
+    const result = make().validate('profile', {
+      links: [{ url: 'x' }, { label: 'far too long label' }, { url: 1, extra: true }],
+      seo: { noindex: 'yes' },
+    });
+    expect(paths(result).sort()).toEqual([
+      'links[1].label',
+      'links[1].url',
+      'links[2]',
+      'links[2].url',
+      'seo.noindex',
+      'seo.title',
+    ]);
+    const unknown = make().validate('profile', {
+      links: [{ url: 'x', extra: true }],
+      seo: { title: 't' },
+    });
+    expect(unknown).toMatchObject({
+      ok: false,
+      issues: [{ path: 'links[0]', message: 'Unknown field: extra' }],
+    });
+  });
+
+  it('rejects the wrong shape for the whole field', () => {
+    const registry = make();
+    expect(
+      paths(registry.validate('profile', { links: { url: 'x' }, seo: { title: 't' } })),
+    ).toEqual(['links']);
+    expect(paths(registry.validate('profile', { links: [{ url: 'x' }], seo: [] }))).toEqual([
+      'seo',
+    ]);
+    expect(paths(registry.validate('profile', { links: [{ url: 'x' }], seo: null }))).toEqual([
+      'seo',
+    ]);
+  });
+
+  it('enforces minItems, maxItems and the limit of 50 items', () => {
+    const registry = make();
+    const item = { url: 'u' };
+    const seo = { title: 't' };
+    expect(paths(registry.validate('profile', { links: [], seo }))).toEqual(['links']);
+    expect(registry.validate('profile', { links: [item, item, item], seo }).ok).toBe(true);
+    expect(paths(registry.validate('profile', { links: [item, item, item, item], seo }))).toEqual([
+      'links',
+    ]);
+    const open = createContentTypeRegistry();
+    open.register({
+      name: 'list',
+      fields: [{ name: 'rows', type: 'repeater', fields: [{ name: 'a', type: 'text' }] }],
+    });
+    expect(open.validate('list', { rows: Array.from({ length: 50 }, () => ({})) }).ok).toBe(true);
+    expect(open.validate('list', { rows: Array.from({ length: 51 }, () => ({})) }).ok).toBe(false);
+    expect(() =>
+      open.register({
+        name: 'big',
+        fields: [
+          { name: 'r', type: 'repeater', maxItems: 51, fields: [{ name: 'a', type: 'text' }] },
+        ],
+      }),
+    ).toThrow(ContentTypeError);
+  });
+
+  it('treats a missing optional repeater as empty and lets null clear it on update', () => {
+    const registry = createContentTypeRegistry();
+    registry.register({
+      name: 'list',
+      fields: [{ name: 'rows', type: 'repeater', fields: [{ name: 'a', type: 'text' }] }],
+    });
+    expect(registry.validate('list', {})).toEqual({ ok: true, value: {} });
+    expect(registry.validate('list', { rows: null }, { partial: true }).ok).toBe(true);
+  });
+
+  it('allows two levels of nesting and rejects a third', () => {
+    const leaf = { name: 'v', type: 'text' as const };
+    const registry = createContentTypeRegistry();
+    registry.register({
+      name: 'nested',
+      fields: [
+        {
+          name: 'sections',
+          type: 'repeater',
+          fields: [
+            { name: 'heading', type: 'text' },
+            { name: 'buttons', type: 'repeater', fields: [leaf, { name: 'n', type: 'number' }] },
+          ],
+        },
+      ],
+    });
+    const result = registry.validate('nested', {
+      sections: [{ heading: 'a', buttons: [{ v: 'ok' }, { v: 2, n: 'x' }] }],
+    });
+    expect(paths(result).sort()).toEqual(['sections[0].buttons[1].n', 'sections[0].buttons[1].v']);
+    expect(() =>
+      registry.register({
+        name: 'too_deep',
+        fields: [
+          {
+            name: 'a',
+            type: 'group',
+            fields: [
+              { name: 'b', type: 'group', fields: [{ name: 'c', type: 'group', fields: [leaf] }] },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(ContentTypeError);
+  });
+
+  it('rejects invalid definitions: empty, duplicate names, bad limits and bad nested fields', () => {
+    const registry = createContentTypeRegistry();
+    const bad = (field: unknown) =>
+      expect(() => registry.register({ name: 'x', fields: [field as never] })).toThrow(
+        ContentTypeError,
+      );
+    bad({ name: 'g', type: 'group', fields: [] });
+    bad({ name: 'g', type: 'group' });
+    bad({
+      name: 'g',
+      type: 'group',
+      fields: [
+        { name: 'a', type: 'text' },
+        { name: 'a', type: 'number' },
+      ],
+    });
+    bad({
+      name: 'r',
+      type: 'repeater',
+      minItems: 3,
+      maxItems: 2,
+      fields: [{ name: 'a', type: 'text' }],
+    });
+    bad({
+      name: 'r',
+      type: 'repeater',
+      fields: [{ name: 'a', type: 'text', minLength: 5, maxLength: 1 }],
+    });
+    bad({ name: 'r', type: 'repeater', fields: [{ name: 'Bad Name', type: 'text' }] });
+    bad({ name: 'r', type: 'repeater', fields: [{ name: 'a', type: 'select' }] });
+  });
+
+  it('keeps dotted paths for multiple-value fields', () => {
+    const result = make().validate('profile', {
+      links: [{ url: 'x' }],
+      seo: { title: 't' },
+    });
+    expect(result.ok).toBe(true);
+    const product = createContentTypeRegistry();
+    product.register({ name: 'p', fields: [{ name: 'gallery', type: 'media', multiple: true }] });
+    expect(paths(product.validate('p', { gallery: [1, 'x'] }))).toEqual(['gallery.1']);
+  });
+});
