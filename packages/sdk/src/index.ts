@@ -55,5 +55,7 @@ export type {
   SelectField,
   MediaField,
   RelationField,
+  GroupField,
+  RepeaterField,
 } from '@nodepress/core';
 export type { Content, MetaTags, MetaTagsContext } from '@nodepress/core';

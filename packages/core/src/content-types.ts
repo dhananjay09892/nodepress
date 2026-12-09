@@ -11,6 +11,8 @@ export const FIELD_TYPES = [
   'select',
   'media',
   'relation',
+  'group',
+  'repeater',
 ] as const;
 export type FieldTypeName = (typeof FIELD_TYPES)[number];
 
@@ -20,6 +22,12 @@ export const MAX_FIELDS_PER_TYPE = 100;
 export const MAX_TEXT_LENGTH = 100_000;
 export const MAX_SELECT_OPTIONS = 200;
 export const MAX_MULTIPLE_VALUES = 1000;
+/** Most items a repeater can hold. */
+export const MAX_REPEATER_ITEMS = 50;
+/** Most fields inside one group or repeater item. */
+export const MAX_NESTED_FIELDS = 50;
+/** Groups and repeaters can sit inside each other down to this many levels. */
+export const MAX_FIELD_NESTING = 2;
 
 interface FieldBase {
   /** Key under which the value is stored (`snake_case`). */
@@ -72,6 +80,21 @@ export interface RelationField extends FieldBase {
   multiple?: boolean;
 }
 
+/** A fixed set of named sub-fields stored together as one JSON object. */
+export interface GroupField extends FieldBase {
+  type: 'group';
+  /** Sub-fields. Groups and repeaters can nest up to `MAX_FIELD_NESTING` levels. */
+  fields: FieldDefinition[];
+}
+/** A list of items that all have the same sub-fields, stored as a JSON array of objects. */
+export interface RepeaterField extends FieldBase {
+  type: 'repeater';
+  fields: FieldDefinition[];
+  minItems?: number;
+  /** At most `MAX_REPEATER_ITEMS` (the default). */
+  maxItems?: number;
+}
+
 export type FieldDefinition =
   | TextField
   | RichTextField
@@ -80,7 +103,9 @@ export type FieldDefinition =
   | DateField
   | SelectField
   | MediaField
-  | RelationField;
+  | RelationField
+  | GroupField
+  | RepeaterField;
 
 export interface ContentTypeDefinition {
   /** Lower-case identifier stored in `content.type`, e.g. `product`. */
@@ -102,7 +127,7 @@ export interface RegisteredContentType {
 }
 
 export interface FieldIssue {
-  /** Dotted path of the offending value, e.g. `price` or `gallery.2`. */
+  /** Path of the offending value, e.g. `price`, `gallery.2` or `links[2].url`. */
   path: string;
   message: string;
 }
@@ -154,7 +179,7 @@ const fieldBase = {
   required: z.boolean().optional(),
 };
 
-const fieldDefinitionSchema = z.discriminatedUnion('type', [
+const leafFieldSchemas = [
   z
     .object({
       ...fieldBase,
@@ -197,7 +222,40 @@ const fieldDefinitionSchema = z.discriminatedUnion('type', [
       multiple: z.boolean().optional(),
     })
     .strict(),
-]);
+] as const;
+
+type FieldSchemaUnion = z.ZodDiscriminatedUnion<z.ZodObject[]>;
+
+/** Group and repeater schemas whose sub-fields are checked by `children`. */
+function containerSchemas(children: z.ZodType): z.ZodObject[] {
+  const nested = z.array(children).min(1).max(MAX_NESTED_FIELDS);
+  return [
+    z.object({ ...fieldBase, type: z.literal('group'), fields: nested }).strict(),
+    z
+      .object({
+        ...fieldBase,
+        type: z.literal('repeater'),
+        fields: nested,
+        minItems: z.number().int().min(0).max(MAX_REPEATER_ITEMS).optional(),
+        maxItems: z.number().int().min(1).max(MAX_REPEATER_ITEMS).optional(),
+      })
+      .strict(),
+  ];
+}
+
+/**
+ * Field schemas by nesting level. Sub-fields of a group or repeater at the deepest level may only
+ * be plain fields, which is what limits nesting to `MAX_FIELD_NESTING`.
+ */
+function buildFieldSchema(level: number): FieldSchemaUnion {
+  const members: z.ZodObject[] = [...leafFieldSchemas];
+  if (level <= MAX_FIELD_NESTING) {
+    members.push(...containerSchemas(buildFieldSchema(level + 1)));
+  }
+  return z.discriminatedUnion('type', members as [z.ZodObject, ...z.ZodObject[]]);
+}
+
+const fieldDefinitionSchema = buildFieldSchema(1);
 
 const definitionSchema = z
   .object({
@@ -251,11 +309,35 @@ function checkField(field: FieldDefinition): string | undefined {
       }
       return undefined;
     }
+    case 'group':
+      return checkNested(field.fields);
+    case 'repeater': {
+      if (
+        field.minItems !== undefined &&
+        field.maxItems !== undefined &&
+        field.minItems > field.maxItems
+      ) {
+        return 'minItems is greater than maxItems';
+      }
+      return checkNested(field.fields);
+    }
     case 'boolean':
       return undefined;
     default:
       return undefined;
   }
+}
+
+/** Sub-fields need unique names and must pass the same cross-checks as top-level fields. */
+function checkNested(fields: readonly FieldDefinition[]): string | undefined {
+  const seen = new Set<string>();
+  for (const child of fields) {
+    if (seen.has(child.name)) return `duplicate field "${child.name}"`;
+    seen.add(child.name);
+    const problem = checkField(child);
+    if (problem) return `field "${child.name}": ${problem}`;
+  }
+  return undefined;
 }
 
 function checkDefault(field: FieldDefinition): string | undefined {
@@ -341,7 +423,54 @@ function valueSchema(field: FieldDefinition): z.ZodTypeAny {
       return many(positiveId, field.multiple);
     case 'relation':
       return many(positiveId, field.multiple);
+    case 'group':
+      return buildValidator(field.fields, false);
+    case 'repeater': {
+      let list = z
+        .array(buildValidator(field.fields, false))
+        .max(field.maxItems ?? MAX_REPEATER_ITEMS);
+      if (field.minItems !== undefined) list = list.min(field.minItems);
+      return list;
+    }
   }
+}
+
+/**
+ * Turn a Zod issue path into the path clients see: `price`, `gallery.2` for a multiple-value
+ * field, and `links[2].url` for a sub-field of a repeater item.
+ */
+function formatPath(fields: readonly FieldDefinition[], path: readonly PropertyKey[]): string {
+  let out = '';
+  let scope: readonly FieldDefinition[] | undefined = fields;
+  let list: readonly FieldDefinition[] | undefined; // sub-fields of the repeater just entered
+  for (const key of path) {
+    if (typeof key === 'number') {
+      if (list) {
+        out += `[${key}]`;
+        scope = list;
+        list = undefined;
+      } else {
+        out += `.${key}`;
+        scope = undefined;
+      }
+      continue;
+    }
+    const name = String(key);
+    out += out === '' ? name : `.${name}`;
+    const field: FieldDefinition | undefined = scope?.find((f) => f.name === name);
+    scope = undefined;
+    list = undefined;
+    if (field?.type === 'group') scope = field.fields;
+    else if (field?.type === 'repeater') list = field.fields;
+  }
+  return out;
+}
+
+function toIssues(fields: readonly FieldDefinition[], error: z.ZodError): FieldIssue[] {
+  return error.issues.map((i) => ({
+    path: formatPath(fields, i.path),
+    message: i.code === 'unrecognized_keys' ? `Unknown field: ${i.keys.join(', ')}` : i.message,
+  }));
 }
 
 function fieldSchema(field: FieldDefinition): z.ZodTypeAny {
@@ -357,7 +486,7 @@ function hasDefault(field: FieldDefinition): boolean {
 export function parseFieldDefinition(input: unknown): FieldDefinition {
   const parsed = fieldDefinitionSchema.safeParse(input);
   if (!parsed.success) throw new ContentTypeError(`Invalid field: ${formatIssues(parsed.error)}`);
-  const field = parsed.data as FieldDefinition;
+  const field = parsed.data as unknown as FieldDefinition;
   const problem = checkField(field);
   if (problem) throw new ContentTypeError(`Invalid field "${field.name}": ${problem}`);
   return field;
@@ -379,13 +508,7 @@ export function validateFieldValues(
 ): ValidationResult {
   const result = buildValidator(fields, options.partial ?? false).safeParse(input ?? {});
   if (result.success) return { ok: true, value: result.data as Record<string, unknown> };
-  return {
-    ok: false,
-    issues: result.error.issues.map((i) => ({
-      path: i.path.map(String).join('.'),
-      message: i.code === 'unrecognized_keys' ? `Unknown field: ${i.keys.join(', ')}` : i.message,
-    })),
-  };
+  return { ok: false, issues: toIssues(fields, result.error) };
 }
 
 function buildValidator(fields: readonly FieldDefinition[], partial: boolean): z.ZodTypeAny {
@@ -451,7 +574,7 @@ export function parseContentTypeDefinition(input: unknown): ContentTypeDefinitio
   const parsed = definitionSchema.safeParse(input);
   if (!parsed.success)
     throw new ContentTypeError(`Invalid content type: ${formatIssues(parsed.error)}`);
-  const def = parsed.data as ContentTypeDefinition;
+  const def = parsed.data as unknown as ContentTypeDefinition;
   const seen = new Set<string>();
   for (const field of def.fields ?? []) {
     if (seen.has(field.name)) {
@@ -624,13 +747,7 @@ export class ContentTypeRegistry {
     }
     const result = validator.safeParse(input ?? {});
     if (result.success) return { ok: true, value: result.data as Record<string, unknown> };
-    return {
-      ok: false,
-      issues: result.error.issues.map((i) => ({
-        path: i.path.map(String).join('.'),
-        message: i.code === 'unrecognized_keys' ? `Unknown field: ${i.keys.join(', ')}` : i.message,
-      })),
-    };
+    return { ok: false, issues: toIssues(type.fields, result.error) };
   }
 
   #add(

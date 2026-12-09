@@ -5,6 +5,7 @@ import {
   ContentValidationError,
   DEFAULT_LIST_LIMIT,
   MAX_LIST_LIMIT,
+  MAX_REPEATER_ITEMS,
   MAX_TERMS_PER_ASSIGNMENT,
   TermValidationError,
   type Capabilities,
@@ -819,6 +820,22 @@ export function createContentRoutes(auth: Auth, options: ContentApiOptions): Hon
   return routes;
 }
 
+/** The JSON Schema of a group value or one repeater item: an object with the sub-fields. */
+function objectJsonSchema(fields: readonly FieldDefinition[]): Record<string, unknown> {
+  const required = fields.filter((f) => f.required).map((f) => f.name);
+  return {
+    type: 'object',
+    properties: Object.fromEntries(
+      fields.map((f) => {
+        const schema = fieldJsonSchema(f);
+        return [f.name, f.required ? schema : { anyOf: [schema, { type: 'null' }] }];
+      }),
+    ),
+    ...(required.length > 0 ? { required } : {}),
+    additionalProperties: false,
+  };
+}
+
 /** The JSON Schema of one custom field's value, as the content type registry validates it. */
 function fieldJsonSchema(field: FieldDefinition): Record<string, unknown> {
   const one = (): Record<string, unknown> => {
@@ -847,6 +864,15 @@ function fieldJsonSchema(field: FieldDefinition): Record<string, unknown> {
       case 'media':
       case 'relation':
         return { type: 'integer', minimum: 1 };
+      case 'group':
+        return objectJsonSchema(field.fields);
+      case 'repeater':
+        return {
+          type: 'array',
+          items: objectJsonSchema(field.fields),
+          ...(field.minItems !== undefined ? { minItems: field.minItems } : {}),
+          maxItems: field.maxItems ?? MAX_REPEATER_ITEMS,
+        };
     }
   };
   const multiple = 'multiple' in field && field.multiple === true;
@@ -1215,6 +1241,8 @@ export function createOpenApiDocument(
                 'select',
                 'media',
                 'relation',
+                'group',
+                'repeater',
               ],
             },
             label: { type: 'string' },
@@ -1222,6 +1250,13 @@ export function createOpenApiDocument(
             required: { type: 'boolean' },
             options: { type: 'array', items: { type: 'string' }, description: 'Select fields.' },
             multiple: { type: 'boolean' },
+            fields: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/FieldDefinition' },
+              description: 'Group and repeater fields: the sub-fields.',
+            },
+            minItems: { type: 'integer', description: 'Repeater fields.' },
+            maxItems: { type: 'integer', description: 'Repeater fields (at most 50).' },
           },
           additionalProperties: true,
         },
