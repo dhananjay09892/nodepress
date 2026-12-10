@@ -3,10 +3,12 @@ import { BLOCK_DOCUMENT_VERSION, type BlockDocument } from '@nodepress/editor';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
+import { ApiError, type FieldIssue } from '../api.js';
 import { STATUS_LABELS } from '../content.js';
 import {
   fetchTypeFields,
   panelFields,
+  repeaterShape,
   toDrafts,
   type FieldDraft,
   type TypeField,
@@ -32,15 +34,11 @@ import {
 } from '../post-edit.js';
 import { openPreview } from '../preview-link.js';
 import { sessionQuery } from '../session.js';
-import {
-  CategoriesPanel,
-  CustomFieldsPanel,
-  FeaturedImagePanel,
-  RevisionDiffView,
-  TagsPanel,
-} from './PostPanels.js';
+import { CustomFieldsPanel } from './CustomFields.js';
+import { CategoriesPanel, FeaturedImagePanel, RevisionDiffView, TagsPanel } from './PostPanels.js';
 
 const NO_FIELDS: TypeField[] = [];
+const NO_ISSUES: FieldIssue[] = [];
 
 /** How long the form must sit unchanged before a draft saves itself. */
 export const AUTOSAVE_DELAY_MS = 2000;
@@ -171,12 +169,15 @@ function EditForm({ type, noun, item, fields }: FormProps) {
   // A ref so the autosave timer and the save callback always see the latest values.
   const latest = useRef({ form, saved });
   latest.current = { form, saved };
+  // The form as it was last sent, to tell what a rejected save was about.
+  const attempt = useRef<EditState | null>(null);
 
   const save = useMutation({
     mutationFn: async (mode: 'manual' | 'auto') => {
       const session = queryClient.getQueryData(sessionQuery.queryKey);
       if (!session) throw new Error('signed out');
       const { form: current, saved: base } = latest.current;
+      attempt.current = current;
       const patch = buildPatch(current, base, { includeStatus: mode === 'manual', fields });
       if (itemId === null) {
         return { item: await createContent(type, patch, session.csrfToken), sent: patch };
@@ -204,14 +205,24 @@ function EditForm({ type, noun, item, fields }: FormProps) {
   });
 
   const { mutate, isPending: isSaving } = save;
+  const rejected = save.error instanceof ApiError && save.error.status === 400 ? save.error : null;
+  // Errors name repeater items by position, so they go once items are moved, added or removed.
+  const issues =
+    rejected &&
+    attempt.current &&
+    repeaterShape(fields, attempt.current.custom) === repeaterShape(fields, form.custom)
+      ? rejected.issues
+      : NO_ISSUES;
 
   // Drafts save themselves a moment after the last change. The status never autosaves.
   useEffect(() => {
     if (isNew || !canAutosave(saved) || isSaving) return;
+    // Sending the same rejected values again would only fail again.
+    if (rejected && attempt.current === form) return;
     if (Object.keys(buildPatch(form, saved, { includeStatus: false, fields })).length === 0) return;
     const timer = setTimeout(() => mutate('auto'), AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [form, saved, isNew, isSaving, mutate, fields]);
+  }, [form, saved, isNew, isSaving, rejected, mutate, fields]);
 
   // Warn before leaving the page with edits that are not saved.
   useEffect(() => {
@@ -411,7 +422,12 @@ function EditForm({ type, noun, item, fields }: FormProps) {
             onChange={(id) => set('featuredImage', id)}
           />
 
-          <CustomFieldsPanel fields={customFields} values={form.custom} onChange={setCustom} />
+          <CustomFieldsPanel
+            fields={customFields}
+            values={form.custom}
+            issues={issues}
+            onChange={setCustom}
+          />
 
           {!isNew && (
             <div className="rounded bg-white p-4 shadow">

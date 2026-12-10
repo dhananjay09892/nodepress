@@ -324,3 +324,12 @@ describe('custom fields in the edit state', () => {
     ).toBe(true);
   });
 });
+
+describe('describeSaveError with field issues', () => {
+  it('names the fields the server rejected', () => {
+    const error = new ApiError(400, 'invalid_request', [
+      { path: 'links[0].url', message: 'Required' },
+    ]);
+    expect(describeSaveError(error)).toContain('links[0].url: Required');
+  });
+});

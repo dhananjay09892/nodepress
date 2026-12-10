@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, describeError, fetchSession, isChallenge, login, logout } from './api.js';
+import {
+  ApiError,
+  describeError,
+  fetchSession,
+  isChallenge,
+  login,
+  logout,
+  toError,
+} from './api.js';
 
 function stubFetch(response: Response) {
   const fn = vi.fn(async (_input: string, _init?: RequestInit) => response);
@@ -76,5 +84,18 @@ describe('admin API client', () => {
     expect(describeError(new ApiError(429, 'rate_limited'))).toMatch(/Too many/);
     expect(describeError(new ApiError(500, 'x'))).toMatch(/Something went wrong/);
     expect(describeError(new TypeError('Failed to fetch'))).toMatch(/Could not reach/);
+  });
+});
+
+describe('toError', () => {
+  it('keeps the field issues of a rejected write and drops malformed ones', async () => {
+    const res = new Response(
+      JSON.stringify({
+        error: 'invalid_request',
+        issues: [{ path: 'links[0].url', message: 'Required' }, { path: 3 }, null],
+      }),
+      { status: 400 },
+    );
+    expect((await toError(res)).issues).toEqual([{ path: 'links[0].url', message: 'Required' }]);
   });
 });
