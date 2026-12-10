@@ -12,10 +12,17 @@ export interface Session {
   csrfToken: string;
 }
 
+/** One rejected custom field value: its path (`links[2].url`) and what is wrong with it. */
+export interface FieldIssue {
+  path: string;
+  message: string;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    readonly issues: FieldIssue[] = [],
   ) {
     super(code);
     this.name = 'ApiError';
@@ -32,13 +39,21 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
 
 export async function toError(res: Response): Promise<ApiError> {
   let code = 'request_failed';
+  let issues: FieldIssue[] = [];
   try {
-    const body = (await res.json()) as { error?: unknown };
+    const body = (await res.json()) as { error?: unknown; issues?: unknown };
     if (typeof body.error === 'string') code = body.error;
+    if (Array.isArray(body.issues)) {
+      issues = (body.issues as unknown[]).filter(
+        (issue): issue is FieldIssue =>
+          typeof (issue as FieldIssue | null)?.path === 'string' &&
+          typeof (issue as FieldIssue).message === 'string',
+      );
+    }
   } catch {
     // Not JSON (for example a proxy error page); keep the generic code.
   }
-  return new ApiError(res.status, code);
+  return new ApiError(res.status, code, issues);
 }
 
 /** The current session, or `null` when nobody is signed in. */

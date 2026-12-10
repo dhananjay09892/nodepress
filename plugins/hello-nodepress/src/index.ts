@@ -8,7 +8,8 @@ export const DEFAULT_CLOSING_LINE = 'Thanks for reading!';
  *
  * - Logs a greeting when the site is ready (an action).
  * - Adds a friendly line to the end of every post (a filter).
- * - Adds a "Subtitle" field to the post edit screen (an admin extension point).
+ * - Adds a "Subtitle" field, a "Photo credit" group and a "Further reading" repeater to the post
+ *   edit screen (an admin extension point).
  * - Adds a "Hello" page to the admin where that line can be changed (an admin extension point:
  *   a page made of a settings panel, plus a sidebar menu item that opens it).
  * - Answers `GET /api/v1/plugins/hello-nodepress/greeting` (an HTTP route; `capability: 'public'`
@@ -62,6 +63,38 @@ export default definePlugin({
         label: 'Subtitle',
         description: 'A short line shown under the title.',
         maxLength: 200,
+      },
+      contentTypes: ['post'],
+    });
+    // Structured fields: a `group` holds a fixed set of sub-fields, a `repeater` a list of them.
+    admin.addPostField({
+      field: {
+        name: 'photo_credit',
+        type: 'group',
+        label: 'Photo credit',
+        fields: [
+          { name: 'photographer', type: 'text', label: 'Photographer', maxLength: 100 },
+          { name: 'licence', type: 'select', label: 'Licence', options: ['CC BY', 'CC0'] },
+        ],
+      },
+      contentTypes: ['post'],
+    });
+    admin.addPostField({
+      field: {
+        name: 'further_reading',
+        type: 'repeater',
+        label: 'Further reading',
+        maxItems: 10,
+        fields: [
+          { name: 'text', type: 'text', label: 'Link text', maxLength: 100 },
+          {
+            name: 'address',
+            type: 'text',
+            label: 'Web address',
+            required: true,
+            pattern: '^https://',
+          },
+        ],
       },
       contentTypes: ['post'],
     });

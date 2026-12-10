@@ -290,6 +290,10 @@ export async function fetchRevisions(type: string, id: number): Promise<Revision
 /** A sentence a person can act on, for an error while loading or saving an item. */
 export function describeSaveError(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.code === 'invalid_request' && error.issues.length > 0) {
+      const list = error.issues.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message));
+      return `The server rejected a custom field. ${list.join('; ')}`;
+    }
     if (error.code === 'invalid_request') {
       return 'The server rejected something you entered, such as the slug or the publish date. Check the fields and try again.';
     }
