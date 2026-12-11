@@ -344,7 +344,7 @@ jobs:
           # The audited page: the front page, in both layouts. (Lighthouse refuses pages that answer 404.)
           # Dark mode is audited by emulating prefers-color-scheme: dark in Chrome.
           audit() {
-            layout="$1"; scheme="$2"; path="$3"
+            layout="$1"; scheme="$2"; path="$3"; mode="${4:-scored}"
             flags="--headless=new --no-sandbox"
             if [ "$scheme" = dark ]; then flags="$flags --blink-settings=preferredColorScheme=1"; fi
             THEME_SETTINGS="{\"layout\":\"$layout\"}" node dist/main.js > "server-$layout-$scheme.log" 2>&1 &
@@ -371,12 +371,19 @@ jobs:
                 --chrome-flags="$flags"; then ran=1; break; fi
               echo "Lighthouse did not produce a result (attempt $attempt of 3)"
             done
-            [ "$ran" = 1 ]
             kill "$pid" || true
             wait "$pid" 2>/dev/null || true
+            if [ "$mode" = warmup ]; then echo "warm-up audit done (not scored)"; return 0; fi
+            [ "$ran" = 1 ]
             echo "$layout / $scheme / $path: accessibility $(jq '.categories.accessibility.score * 100' "lh-$layout-$scheme.json"), performance $(jq '.categories.performance.score * 100' "lh-$layout-$scheme.json")"
+            # The metrics behind the score, so that a red run can be explained from the log.
+            jq -r '"  FCP \(.audits["first-contentful-paint"].numericValue | round) ms, LCP \(.audits["largest-contentful-paint"].numericValue | round) ms, TBT \(.audits["total-blocking-time"].numericValue | round) ms, CLS \(.audits["cumulative-layout-shift"].numericValue), runner benchmark \(.environment.benchmarkIndex)"' "lh-$layout-$scheme.json"
             jq -e '.categories.accessibility.score >= 0.95 and .categories.performance.score >= 0.95' "lh-$layout-$scheme.json" > /dev/null
           }
+          # Warming the server was not enough: the first audit of the job still scored low now and then
+          # (79 on an unchanged page). It is also the one that downloads Lighthouse and starts Chrome
+          # for the first time, so do both once in an audit whose score is thrown away.
+          audit blog light / warmup
           audit blog light /
           audit business light /
           audit blog dark /
