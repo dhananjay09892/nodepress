@@ -35,6 +35,10 @@ export function memoryMediaStore(): MediaStore & { rows: Map<number, MediaRecord
       const r = rows.get(id);
       return r && { ...r };
     },
+    async findByPath(path) {
+      const r = [...rows.values()].find((row) => row.path === path);
+      return r && { ...r };
+    },
     async list({ limit, offset, uploadedBy }) {
       return [...rows.values()]
         .filter((r) => uploadedBy === undefined || r.uploadedBy === uploadedBy)

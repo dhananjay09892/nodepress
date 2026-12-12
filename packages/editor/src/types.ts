@@ -36,11 +36,31 @@ export interface BlockDocument {
   blocks: Block[];
 }
 
+/** A media image the caller resolved: the original plus the other widths it exists in. */
+export interface ImageSources {
+  src: string;
+  /** `url 300w, url 1024w, …`, ascending. */
+  srcset?: string;
+  /** Size of the original in pixels. */
+  width: number;
+  height: number;
+}
+
+/** What an image block points at: a media id, an address, or both. */
+export interface ImageRef {
+  mediaId?: string;
+  src?: string;
+}
+
 export interface RenderContext {
   /** Render the given blocks (used by container blocks such as columns). */
   renderChildren(blocks: readonly Block[] | undefined): string;
   /** Resolve a media id to a public URL, if the caller can. */
   resolveMediaUrl?: ((mediaId: string) => string | undefined) | undefined;
+  /** Look up a media image, if the caller can; `undefined` for anything else. */
+  resolveImage?: ((ref: ImageRef) => ImageSources | undefined) | undefined;
+  /** `true` once per page when the first image should load eagerly, then `false`. */
+  takeEagerImage?: (() => boolean) | undefined;
 }
 
 export interface BlockDefinition {
@@ -58,6 +78,10 @@ export interface BlockDefinition {
 
 export interface RenderOptions {
   resolveMediaUrl?: (mediaId: string) => string | undefined;
+  /** Adds `srcset`, `sizes` and dimensions to images found in the media library. */
+  resolveImage?: (ref: ImageRef) => ImageSources | undefined;
+  /** Leave `loading="lazy"` off the first image (it is usually visible at once). */
+  eagerFirstImage?: boolean;
   /** Called when a block fails to render or is unknown. The page still renders. */
   onError?: (error: Error, block: Block) => void;
 }

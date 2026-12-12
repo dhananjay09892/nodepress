@@ -4,6 +4,7 @@ import type {
   Capabilities,
   Content,
   ContentService,
+  FeaturedImage,
   ContentTypeRegistry,
   MediaService,
   MenuService,
@@ -289,7 +290,10 @@ export interface AppOptions {
    */
   themes?: {
     service: ThemeService;
-    renderBody?: (content: Content) => string | Promise<string>;
+    renderBody?: (
+      content: Content,
+      page?: { hasFeaturedImage?: boolean },
+    ) => string | Promise<string>;
     /** Overrides for the theme's settings (see `resolveThemeSettings`); defaults come from `theme.json`. */
     settings?: () => Record<string, unknown> | Promise<Record<string, unknown>>;
     /** Site tagline shown by themes. */
@@ -298,6 +302,8 @@ export interface AppOptions {
     latestPosts?: () => Promise<Content[]>;
     /** Path or URL of an item's featured image (for `og:image`), if it has one. */
     featuredImage?: (content: Content) => Promise<string | undefined>;
+    /** The same image with its sizes, for the template's `featuredImage` prop. */
+    featuredImageProps?: (content: Content) => Promise<FeaturedImage | undefined>;
     /** An item's custom field values, handed to `meta:tags` filters as `context.fields`. */
     customFields?: (content: Content) => Promise<Record<string, unknown>>;
     /**
@@ -691,8 +697,18 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
       const theme = themes.service.active;
       if (!template || !theme) return undefined;
       let html: string | undefined;
+      // Optional like the other extras: a failure shows the page without the image.
+      const featuredImage =
+        route.kind === 'content' && themes.featuredImageProps
+          ? await themes.featuredImageProps(route.content).catch((error: unknown) => {
+              np.logger.warn(`Featured image could not be read for ${path}: ${String(error)}`);
+              return undefined;
+            })
+          : undefined;
       if (route.kind === 'content' && themes.renderBody) {
-        html = await themes.renderBody(route.content);
+        html = await themes.renderBody(route.content, {
+          hasFeaturedImage: featuredImage !== undefined,
+        });
       } else if (route.kind === 'front') {
         html = String(
           await np.hooks.applyFilters('post:content', '<p>Welcome to your new site.</p>'),
@@ -762,6 +778,7 @@ export function createApp(np: NodePress, database: DatabaseHandle, options: AppO
         ...(meta ? { meta } : {}),
         ...(route.kind === 'content' ? { content: route.content } : {}),
         ...(route.kind === 'search' ? { search: route.data } : {}),
+        ...(featuredImage ? { featuredImage } : {}),
         ...(html !== undefined ? { html } : {}),
         ...(posts ? { posts } : {}),
         ...(archive ? { archive: archive.data } : {}),

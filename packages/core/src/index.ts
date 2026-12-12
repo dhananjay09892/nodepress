@@ -385,6 +385,7 @@ export {
   type UploadInput,
   type ListMediaOptions,
 } from './media.js';
+export { mediaKeyFromAddress, responsiveImage, type ResponsiveImage } from './responsive-images.js';
 export { createLocalStorage, assertStorageKey } from './media-storage.js';
 export {
   createS3Storage,
@@ -439,6 +440,7 @@ export {
   ThemeService,
   ThemeError,
   createThemeService,
+  type FeaturedImage,
   discoverThemes,
   parseThemeManifest,
   templateHierarchy,

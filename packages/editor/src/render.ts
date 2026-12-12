@@ -21,7 +21,13 @@ export function renderBlocks(
   options: RenderOptions = {},
 ): string {
   const blocks = Array.isArray(doc) ? doc : (doc as BlockDocument).blocks;
-  return renderList(blocks as readonly Block[], registry, options, 0);
+  let eager = options.eagerFirstImage === true;
+  const takeEagerImage = () => {
+    const first = eager;
+    eager = false;
+    return first;
+  };
+  return renderList(blocks as readonly Block[], registry, options, 0, takeEagerImage);
 }
 
 function renderList(
@@ -29,12 +35,16 @@ function renderList(
   registry: BlockRegistry,
   options: RenderOptions,
   depth: number,
+  takeEagerImage: () => boolean,
 ): string {
   if (!blocks) return '';
   if (depth > MAX_DEPTH) return '';
   const ctx: RenderContext = {
-    renderChildren: (children) => renderList(children, registry, options, depth + 1),
+    renderChildren: (children) =>
+      renderList(children, registry, options, depth + 1, takeEagerImage),
     resolveMediaUrl: options.resolveMediaUrl,
+    resolveImage: options.resolveImage,
+    takeEagerImage,
   };
   let out = '';
   for (const block of blocks) {

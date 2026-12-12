@@ -13,6 +13,7 @@ import {
   createS3Storage,
   s3ConfigFromEnv,
   createMediaService,
+  responsiveImage,
   createJobQueue,
   createNodePress,
   createOptionsService,
@@ -524,7 +525,11 @@ const app = createApp(np, database, {
           )
         : {}),
     }),
-    renderBody: createBodyRenderer({ hooks: np.hooks, logger: np.logger.child('render') }),
+    renderBody: createBodyRenderer({
+      hooks: np.hooks,
+      logger: np.logger.child('render'),
+      media: { service: media, publicUrl: s3?.publicUrl, siteUrl: process.env.SITE_URL },
+    }),
     tagline: () => options.get('tagline', ''),
     siteUrl: process.env.SITE_URL,
     // The featured image (the id of a media item, kept as a custom field) becomes `og:image`.
@@ -534,6 +539,13 @@ const app = createApp(np, database, {
       if (typeof id !== 'number') return undefined;
       const image = await media.get(id);
       return image ? `/${image.path}` : undefined;
+    },
+    featuredImageProps: async (item) => {
+      const id = (await contentMeta.getMeta(item.id)).featured_image;
+      if (typeof id !== 'number') return undefined;
+      const stored = await media.get(id);
+      const image = stored && responsiveImage(stored, s3?.publicUrl);
+      return stored && image ? { ...image, alt: stored.alt } : undefined;
     },
     latestPosts: () =>
       content.list({

@@ -42,6 +42,8 @@ export interface MediaRecordQuery {
 export interface MediaStore {
   insert(row: NewMediaRecord): Promise<MediaRecord>;
   findById(id: number): Promise<MediaRecord | undefined>;
+  /** The item whose original has this storage key. Without it, images are matched by id only. */
+  findByPath?(path: string): Promise<MediaRecord | undefined>;
   /** Newest first. */
   list(query: MediaRecordQuery): Promise<MediaRecord[]>;
   updateAlt(id: number, alt: string): Promise<MediaRecord | undefined>;
@@ -340,6 +342,10 @@ export class MediaService {
 
   async get(id: number): Promise<Media | undefined> {
     return this.#store.findById(id);
+  }
+
+  async findByPath(path: string): Promise<Media | undefined> {
+    return this.#store.findByPath?.(path);
   }
 
   async list(options: ListMediaOptions = {}): Promise<Media[]> {

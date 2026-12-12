@@ -7,6 +7,7 @@ import {
   discoverThemes,
   silentLogger,
   type Content,
+  type Media,
 } from '@nodepress/core';
 import {
   createContentStore,
@@ -156,5 +157,64 @@ describe('post body at its permalink', () => {
     expect(await res.text()).toContain(
       '<article><h2>Who we are</h2><p>We build &lt;things&gt;.</p><ul><li>one</li><li>two</li></ul></article>',
     );
+  });
+});
+
+describe('responsive images in bodies', () => {
+  const stored = {
+    id: 3,
+    path: 'uploads/2026/12/a.jpg',
+    mime: 'image/jpeg',
+    width: 2000,
+    height: 1000,
+    variants: { large: 'uploads/2026/12/a-large.jpg' },
+    alt: '',
+  } as unknown as Media;
+  const media = {
+    get: async (id: number) => (id === 3 ? stored : undefined),
+    findByPath: async (path: string) => (path === stored.path ? stored : undefined),
+  };
+  const content = (...attrs: Array<Record<string, unknown>>) =>
+    ({
+      id: 1,
+      body: attrs.map((a) => ({ type: 'core/image', attrs: { alt: '', ...a } })),
+    }) as unknown as Content;
+  const renderer = (lookup = media) =>
+    createBodyRenderer({
+      hooks: createNodePress({ logger: silentLogger }).hooks,
+      logger: silentLogger,
+      media: { service: lookup, publicUrl: 'https://cdn.test', siteUrl: 'https://site.test' },
+    });
+
+  it('adds srcset by address or id and leaves other images alone', async () => {
+    const html = await renderer()(
+      content(
+        { src: `https://site.test/${stored.path}` },
+        { mediaId: '3' },
+        { src: 'https://other.test/x.png' },
+      ),
+    );
+    const srcset =
+      'srcset="https://cdn.test/uploads/2026/12/a-large.jpg 1024w,' +
+      ' https://cdn.test/uploads/2026/12/a.jpg 2000w"';
+    expect(html.split(srcset)).toHaveLength(3);
+    expect(html).toContain('<img src="https://other.test/x.png" alt="" loading="lazy">');
+    expect(html.match(/loading="lazy"/g)).toHaveLength(2);
+  });
+
+  it('keeps every body image lazy below a featured image', async () => {
+    const html = await renderer()(content({ src: `/${stored.path}` }), { hasFeaturedImage: true });
+    expect(html).toContain('loading="lazy"');
+  });
+
+  it('shows the plain image when the media library cannot be read', async () => {
+    const fail = async () => {
+      throw new Error('database down');
+    };
+    const html = await renderer({ get: fail, findByPath: fail })(
+      content({ src: '/x.png' }, { src: `/${stored.path}` }),
+    );
+    expect(html).toContain(`src="/${stored.path}"`);
+    expect(html).not.toContain('srcset');
   });
 });

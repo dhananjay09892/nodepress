@@ -1,6 +1,7 @@
 import type { TemplateProps } from '@nodepress/core';
 import { raw } from 'hono/html';
 import { PostDate } from './date.js';
+import { FeaturedImage } from './featured.js';
 import { Layout } from './layout.js';
 
 /** One post or custom item. `page.html` is trusted, already-rendered body HTML. */
@@ -32,6 +33,7 @@ export default function Single(page: TemplateProps) {
             </ul>
           ) : null}
         </header>
+        <FeaturedImage image={page.featuredImage} />
         {page.content?.excerpt ? <p class="np-aurora-lead">{page.content.excerpt}</p> : null}
         {page.html ? <div class="np-aurora-prose">{raw(page.html)}</div> : null}
       </article>

@@ -1,5 +1,21 @@
-import { createBlockRegistry, renderBlocks, type Block, type TextNode } from '@nodepress/editor';
-import type { Content, ContentBlock, HookRegistry, Logger } from '@nodepress/core';
+import {
+  createBlockRegistry,
+  renderBlocks,
+  type Block,
+  type ImageRef,
+  type ImageSources,
+  type TextNode,
+} from '@nodepress/editor';
+import {
+  mediaKeyFromAddress,
+  responsiveImage,
+  type Content,
+  type ContentBlock,
+  type HookRegistry,
+  type Logger,
+  type Media,
+  type MediaService,
+} from '@nodepress/core';
 
 const MAX_DEPTH = 8;
 
@@ -46,7 +62,60 @@ export function toEditorBlocks(body: unknown): Block[] {
   return body.map((b) => toEditorBlock(b)).filter((b): b is Block => b !== undefined);
 }
 
+/** Where body images are looked up, so they can be drawn with `srcset`. */
+export interface BodyMediaOptions {
+  service: Pick<MediaService, 'get' | 'findByPath'>;
+  /** `S3_PUBLIC_URL`, when files are served from there. */
+  publicUrl?: string | undefined;
+  /** `SITE_URL`: absolute addresses under it are ours too. */
+  siteUrl?: string | undefined;
+}
+
+function imageRefs(blocks: readonly Block[]): ImageRef[] {
+  return blocks.flatMap((block) => {
+    const { mediaId, src } = block.attrs ?? {};
+    const own: ImageRef[] =
+      block.type === 'core/image'
+        ? [
+            {
+              ...(typeof mediaId === 'string' ? { mediaId } : {}),
+              ...(typeof src === 'string' ? { src } : {}),
+            },
+          ]
+        : [];
+    return [...own, ...imageRefs(block.children ?? [])];
+  });
+}
+
+const refKey = (ref: ImageRef) => JSON.stringify([ref.mediaId ?? null, ref.src ?? null]);
+
+/** Look every image up before rendering, which is synchronous. */
+async function resolveImages(
+  blocks: readonly Block[],
+  media: BodyMediaOptions,
+  logger: Logger,
+): Promise<(ref: ImageRef) => ImageSources | undefined> {
+  const bases = [media.publicUrl, media.siteUrl].filter((b): b is string => Boolean(b));
+  const found = new Map<string, ImageSources>();
+  for (const ref of imageRefs(blocks)) {
+    if (found.has(refKey(ref))) continue;
+    try {
+      let item: Media | undefined;
+      const id = Number(ref.mediaId);
+      if (Number.isSafeInteger(id) && id > 0) item = await media.service.get(id);
+      const key = ref.src ? mediaKeyFromAddress(ref.src, bases) : undefined;
+      if (!item && key) item = await media.service.findByPath(key);
+      const image = item && responsiveImage(item, media.publicUrl);
+      if (image) found.set(refKey(ref), image);
+    } catch (error) {
+      logger.warn(`Image could not be looked up: ${String(error)}`);
+    }
+  }
+  return (ref) => found.get(refKey(ref));
+}
+
 export interface BodyRendererOptions {
+  media?: BodyMediaOptions | undefined;
   hooks: HookRegistry;
   logger: Logger;
   /** Resolve a media id to a public URL. */
@@ -59,8 +128,15 @@ export interface BodyRendererOptions {
  */
 export function createBodyRenderer(options: BodyRendererOptions) {
   const registry = createBlockRegistry();
-  return async (content: Content): Promise<string> => {
-    const html = renderBlocks(toEditorBlocks(content.body), registry, {
+  return async (content: Content, page?: { hasFeaturedImage?: boolean }): Promise<string> => {
+    const blocks = toEditorBlocks(content.body);
+    const resolveImage = options.media
+      ? await resolveImages(blocks, options.media, options.logger)
+      : undefined;
+    const html = renderBlocks(blocks, registry, {
+      ...(resolveImage ? { resolveImage } : {}),
+      // A featured image above the body is the page's first image.
+      eagerFirstImage: !page?.hasFeaturedImage,
       ...(options.resolveMediaUrl ? { resolveMediaUrl: options.resolveMediaUrl } : {}),
       onError: (error, block) =>
         options.logger.warn(`Skipped block "${block.type}" in #${content.id}: ${error.message}`),
