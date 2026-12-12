@@ -1,7 +1,7 @@
 import { escapeHtml, safeUrl } from './html.js';
 import { plainText, renderInline } from './inline.js';
 import { BlockRegistry } from './registry.js';
-import type { Block, BlockDefinition } from './types.js';
+import type { Block, BlockDefinition, ImageSources, RenderContext } from './types.js';
 
 function attr<T>(block: Block, key: string, check: (v: unknown) => v is T): T | undefined {
   const value = block.attrs?.[key];
@@ -45,6 +45,19 @@ const heading: BlockDefinition = {
   },
 };
 
+/** Width of the default theme's text column (46rem), for the `sizes` attribute. */
+const CONTENT_WIDTH_PX = 736;
+const DEFAULT_IMAGE_SIZES = '(max-width: 46rem) 100vw, 46rem';
+
+/** A failing lookup leaves the block as it was written. */
+function lookUpImage(ctx: RenderContext, mediaId?: string, src?: string): ImageSources | undefined {
+  try {
+    return ctx.resolveImage?.({ ...(mediaId ? { mediaId } : {}), ...(src ? { src } : {}) });
+  } catch {
+    return undefined;
+  }
+}
+
 const image: BlockDefinition = {
   name: 'core/image',
   title: 'Image',
@@ -59,15 +72,32 @@ const image: BlockDefinition = {
   },
   render(block, ctx) {
     const mediaId = attr(block, 'mediaId', isString);
-    const src = safeUrl(
-      (mediaId && ctx.resolveMediaUrl?.(mediaId)) || attr(block, 'src', isString),
-    );
+    const address = attr(block, 'src', isString);
+    const media = lookUpImage(ctx, mediaId, address);
+    const src =
+      safeUrl(media?.src) ?? safeUrl((mediaId && ctx.resolveMediaUrl?.(mediaId)) || address);
     if (!src) return '';
     const alt = attr(block, 'alt', isString) ?? '';
-    const width = attr(block, 'width', isPositiveInt);
-    const height = attr(block, 'height', isPositiveInt);
+    let width = attr(block, 'width', isPositiveInt);
+    let height = attr(block, 'height', isPositiveInt);
+    let responsive = '';
+    if (media && src === safeUrl(media.src)) {
+      // One dimension on the block: keep the file's shape for the other.
+      if (width && !height) height = Math.round((width * media.height) / media.width);
+      else if (height && !width) width = Math.round((height * media.width) / media.height);
+      width ??= media.width;
+      height ??= media.height;
+      if (media.srcset) {
+        const sizes =
+          width < CONTENT_WIDTH_PX
+            ? `(max-width: ${width}px) 100vw, ${width}px`
+            : DEFAULT_IMAGE_SIZES;
+        responsive = ` srcset="${escapeHtml(media.srcset)}" sizes="${sizes}"`;
+      }
+    }
     const dims = `${width ? ` width="${width}"` : ''}${height ? ` height="${height}"` : ''}`;
-    const img = `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy"${dims}>`;
+    const lazy = ctx.takeEagerImage?.() ? '' : ' loading="lazy"';
+    const img = `<img src="${escapeHtml(src)}"${responsive} alt="${escapeHtml(alt)}"${lazy}${dims}>`;
     const caption = attr(block, 'caption', isString);
     return caption
       ? `<figure>${img}<figcaption>${escapeHtml(caption)}</figcaption></figure>`

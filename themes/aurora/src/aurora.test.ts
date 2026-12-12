@@ -455,3 +455,35 @@ describe('Aurora search', () => {
     expect(html).toContain('name="robots" content="noindex, follow"');
   });
 });
+
+describe('Aurora featured image', () => {
+  const featuredImage = {
+    src: '/uploads/a.jpg',
+    srcset: '/uploads/a-medium.jpg 300w, /uploads/a.webp 2000w',
+    width: 2000,
+    height: 1000,
+    alt: 'A "cat"',
+  };
+
+  it.each([
+    ['post', Single],
+    ['page', Page],
+  ])('draws it on a %s, eagerly, with srcset, sizes and dimensions', async (_, Template) => {
+    const html = await render(Template({ ...base, content: post('Hi'), featuredImage }));
+    expect(html).toContain(
+      '<img class="np-aurora-featured" src="/uploads/a.jpg"' +
+        ' srcset="/uploads/a-medium.jpg 300w, /uploads/a.webp 2000w"' +
+        ' sizes="(max-width: 46rem) 100vw, 46rem" width="2000" height="1000" alt="A &quot;cat&quot;"/>',
+    );
+    expect(html).not.toContain('loading="lazy"');
+  });
+
+  it('draws a single size without srcset, and nothing when there is no image', async () => {
+    const single = { src: featuredImage.src, width: 2000, height: 1000, alt: featuredImage.alt };
+    const html = await render(Single({ ...base, content: post('Hi'), featuredImage: single }));
+    expect(html).toContain('class="np-aurora-featured" src="/uploads/a.jpg" width="2000"');
+    expect(html).not.toContain('srcset');
+    const none = await render(Single({ ...base, content: post('Hi') }));
+    expect(none).not.toContain('np-aurora-featured');
+  });
+});

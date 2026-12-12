@@ -41,6 +41,8 @@ export interface MediaRowQuery {
 export interface MediaTableStore {
   insert(row: NewMediaRow): Promise<MediaRow>;
   findById(id: number): Promise<MediaRow | undefined>;
+  /** The item whose original file has this storage key. */
+  findByPath(path: string): Promise<MediaRow | undefined>;
   list(query: MediaRowQuery): Promise<MediaRow[]>;
   updateAlt(id: number, alt: string): Promise<MediaRow | undefined>;
   delete(id: number): Promise<boolean>;
@@ -71,6 +73,10 @@ function build(
     },
     async findById(id) {
       const [row] = await db.select().from(media).where(eq(media.id, id)).limit(1);
+      return row;
+    },
+    async findByPath(path) {
+      const [row] = await db.select().from(media).where(eq(media.path, path)).limit(1);
       return row;
     },
     async list(query) {

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ArchivePageData, AuthorLink, TermLink } from './archives.js';
 import type { Content } from './content.js';
+import type { ResponsiveImage } from './responsive-images.js';
 import type { MenuItem } from './menus.js';
 import type { HookRegistry } from './hooks.js';
 import { silentLogger, type Logger } from './logger.js';
@@ -359,6 +360,11 @@ export interface SearchPageData {
   nextUrl?: string;
 }
 
+/** The featured image of the item being shown, ready to draw. */
+export interface FeaturedImage extends ResponsiveImage {
+  alt: string;
+}
+
 /** What every template receives as props. */
 export interface TemplateProps {
   siteName: string;
@@ -371,6 +377,8 @@ export interface TemplateProps {
   status: 200 | 404;
   /** The content being shown (not set on the 404 page). */
   content?: Content;
+  /** The featured image of `content`, when it has one that is in the media library. */
+  featuredImage?: FeaturedImage;
   /** Body of `content` as HTML, when the server could render it. */
   html?: string;
   /** The site tagline (empty when not set). */

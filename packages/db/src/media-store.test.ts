@@ -32,6 +32,7 @@ async function exercise(h: DatabaseHandle): Promise<void> {
   const store = createMediaStore(h);
 
   expect(await store.findById(1)).toBeUndefined();
+  expect(await store.findByPath('uploads/2026/11/a-1.jpg')).toBeUndefined();
   const m1 = await store.insert({
     path: 'uploads/2026/11/a-1.jpg',
     mime: 'image/jpeg',
@@ -53,6 +54,8 @@ async function exercise(h: DatabaseHandle): Promise<void> {
     uploadedBy: u1.id,
   });
   expect(m1.createdAt).toBeInstanceOf(Date);
+  expect(await store.findByPath(m1.path)).toEqual(m1);
+  expect(await store.findByPath('uploads/2026/11/a-1-thumbnail.jpg')).toBeUndefined();
   const m2 = await store.insert({
     path: 'uploads/2026/11/b-2.pdf',
     mime: 'application/pdf',

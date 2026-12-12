@@ -16,6 +16,8 @@ export type {
   BlockAttrs,
   BlockDefinition,
   BlockDocument,
+  ImageRef,
+  ImageSources,
   Mark,
   MarkType,
   RenderContext,
