@@ -28,6 +28,22 @@ Plugins can change the list of names tried with the `template:resolve` filter.
 
 Files in the theme's `assets` folder are served at `/themes/<name>/assets/...` with caching headers.
 
+## Child themes
+
+A child theme changes parts of another theme without copying it, so updates to the parent still reach your site. Scaffold one next to its parent:
+
+```bash
+nodepress theme create my-aurora --child aurora
+```
+
+It adds `"parent": "aurora"` to `theme.json`. Parents can have parents of their own.
+
+- **Templates.** Each name in the list above is looked up in the child, then in the parent, before the next name is tried. A parent's `single-post` therefore beats a child's `single`. If a child template fails to load, the parent's is used.
+- **Assets.** A file under `/themes/my-aurora/assets/` comes from the child, else from the parent. An `assets/style.css` in the child replaces the parent's whole stylesheet, so copy it before you edit it.
+- **Settings.** The child inherits the parent's settings, menu locations, widget areas and `supports`, and wins where both declare the same one. Settings merge one by one, so `"accent": { "default": "#aa0000" }` changes only the default. Saved customizer values are kept per theme.
+
+If a parent is not installed, or parents form a loop, the child theme is refused, the log says why, and the site uses the default theme (Aurora).
+
 ## Activating
 
 Set `THEME` to the folder name. Themes are read from `./themes` (`THEMES_DIR` overrides). If a theme is missing or a template throws, the built-in page is shown, so a theme can never take the site down.

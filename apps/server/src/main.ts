@@ -27,6 +27,8 @@ import {
   createThemeService,
   createUsersService,
   discoverThemes,
+  activateTheme,
+  DEFAULT_THEME,
   createWebhookService,
   createRedirects,
   createContactForm,
@@ -275,9 +277,12 @@ const themesDir =
 const found = await discoverThemes(themesDir);
 for (const { dir, message } of found.errors) np.logger.warn(`Theme "${dir}" skipped: ${message}`);
 themes.register(found.themes);
-const themeName = process.env.THEME ?? 'aurora';
-if (themes.activate(themeName)) {
+const themeName = process.env.THEME ?? DEFAULT_THEME;
+const activeTheme = activateTheme(themes, themeName, found.errors);
+if (activeTheme === themeName) {
   np.logger.info(`Active theme: ${themeName}`);
+} else if (activeTheme) {
+  np.logger.warn(`Theme "${themeName}" could not be used; using "${activeTheme}" instead.`);
 } else {
   np.logger.warn(`Theme "${themeName}" is not installed; using the built-in pages.`);
 }

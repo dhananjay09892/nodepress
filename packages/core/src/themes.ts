@@ -38,6 +38,8 @@ export interface ThemeManifest {
   /** Human-readable name (defaults to `name`). */
   title: string;
   description?: string;
+  /** For a child theme: the name of the theme it builds on. */
+  parent?: string;
   /** Features the theme supports, e.g. `dark-mode` or `menus`. */
   supports: string[];
   /** Settings schema for the customizer (edited in the admin); kept as given. */
@@ -123,6 +125,13 @@ export function parseThemeManifest(raw: unknown): ThemeManifest {
   ) {
     throw new ThemeError('"supports" must be a list of feature names such as "dark-mode"');
   }
+  const { parent } = raw;
+  if (
+    parent !== undefined &&
+    (typeof parent !== 'string' || !THEME_NAME_PATTERN.test(parent) || parent.length > 64)
+  ) {
+    throw new ThemeError('"parent" must be the folder name of another theme');
+  }
   const settings = raw.settings ?? {};
   if (!isRecord(settings)) throw new ThemeError('"settings" must be an object');
   return {
@@ -130,6 +139,7 @@ export function parseThemeManifest(raw: unknown): ThemeManifest {
     version,
     title: title.trim(),
     ...(typeof raw.description === 'string' ? { description: raw.description } : {}),
+    ...(parent !== undefined ? { parent } : {}),
     supports: [...new Set(supports as string[])],
     settings,
     menus: readSlots(raw, 'menus'),
@@ -150,8 +160,13 @@ export interface Theme {
   dir: string;
   /** Absolute folder of its static assets (may not exist). */
   assetsDir: string;
-  /** Template name (`single-product`) → absolute file path. */
+  /** Template name (`single-product`) → absolute file path. Only this theme's own templates. */
   templates: Record<string, string>;
+  /**
+   * The parent of a child theme (set by `discoverThemes`). Templates and assets the child does
+   * not have come from here, and `manifest` already includes what the parent declares.
+   */
+  parent?: Theme;
 }
 
 export interface ThemeLoadError {
@@ -186,6 +201,71 @@ async function listTemplates(dir: string): Promise<Record<string, string>> {
     if (current === undefined || rank(file) < rank(current)) found[name] = file;
   }
   return Object.fromEntries(Object.entries(found).map(([name, file]) => [name, join(dir, file)]));
+}
+
+/** The theme followed by its parents, nearest first. */
+export function themeChain(theme: Theme): Theme[] {
+  const chain: Theme[] = [];
+  for (let current: Theme | undefined = theme; current; current = current.parent) {
+    chain.push(current);
+  }
+  return chain;
+}
+
+/** What a child theme declares on top of its parent; the child wins. */
+function inheritManifest(parent: ThemeManifest, child: ThemeManifest): ThemeManifest {
+  // Settings merge one level deep, so a child can change only the `default` of a setting.
+  const settings: Record<string, unknown> = { ...parent.settings };
+  for (const [key, spec] of Object.entries(child.settings)) {
+    const inherited = Object.hasOwn(settings, key) ? settings[key] : undefined;
+    settings[key] = isRecord(inherited) && isRecord(spec) ? { ...inherited, ...spec } : spec;
+  }
+  return {
+    ...child,
+    supports: [...new Set([...parent.supports, ...child.supports])],
+    settings,
+    menus: { ...parent.menus, ...child.menus },
+    widgetAreas: { ...parent.widgetAreas, ...child.widgetAreas },
+  };
+}
+
+/** Why the parents of `theme` cannot be followed to the end, or `undefined` when they can. */
+function parentProblem(theme: Theme, byName: Map<string, Theme>): string | undefined {
+  const seen = [theme.manifest.name];
+  for (let name = theme.manifest.parent; name !== undefined;) {
+    if (seen.includes(name)) {
+      return `parent themes form a loop: ${[...seen, name].join(' → ')}`;
+    }
+    const parent = byName.get(name);
+    if (!parent) return `parent theme "${name}" is not installed or could not be loaded`;
+    seen.push(name);
+    name = parent.manifest.parent;
+  }
+  return undefined;
+}
+
+/** Connect child themes to their parents. A theme whose parents are missing or loop is refused. */
+function linkParents(themes: Theme[]): ThemeDiscovery {
+  const byName = new Map(themes.map((theme) => [theme.manifest.name, theme]));
+  const linked = new Map<string, Theme>();
+  const link = (theme: Theme): Theme => {
+    const done = linked.get(theme.manifest.name);
+    if (done) return done;
+    let result = theme;
+    if (theme.manifest.parent !== undefined) {
+      const parent = link(byName.get(theme.manifest.parent)!);
+      result = { ...theme, parent, manifest: inheritManifest(parent.manifest, theme.manifest) };
+    }
+    linked.set(theme.manifest.name, result);
+    return result;
+  };
+  const result: ThemeDiscovery = { themes: [], errors: [] };
+  for (const theme of themes) {
+    const problem = parentProblem(theme, byName);
+    if (problem) result.errors.push({ dir: theme.manifest.name, message: problem });
+    else result.themes.push(link(theme));
+  }
+  return result;
 }
 
 /**
@@ -235,7 +315,11 @@ export async function discoverThemes(root: string): Promise<ThemeDiscovery> {
       });
     }
   }
-  return result;
+  const linked = linkParents(result.themes);
+  return {
+    themes: linked.themes,
+    errors: [...result.errors, ...linked.errors].sort((a, b) => a.dir.localeCompare(b.dir)),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -499,15 +583,15 @@ export class ThemeService {
   }
 
   /**
-   * The first template of the active theme that exists and loads, for this page. Templates that
-   * fail to load are logged and skipped, so a less specific one can still be used.
+   * The first template of the active theme (or its parents) that exists and loads, for this page.
+   * Each name is tried in the child before the parent. Templates that fail to load are logged and
+   * skipped, so the parent's or a less specific one can still be used.
    */
   async resolve(target: TemplateTarget): Promise<ResolvedTemplate | undefined> {
     const theme = this.active;
     if (!theme) return undefined;
     for (const name of await this.candidates(target)) {
-      if (!Object.hasOwn(theme.templates, name)) continue;
-      const component = await this.#load(theme, name);
+      const component = await this.#find(theme, name);
       if (component) return { name, component };
     }
     return undefined;
@@ -519,8 +603,16 @@ export class ThemeService {
    */
   async named(name: string): Promise<TemplateComponent | undefined> {
     const theme = this.active;
-    if (!theme || !Object.hasOwn(theme.templates, name)) return undefined;
-    return this.#load(theme, name);
+    return theme ? this.#find(theme, name) : undefined;
+  }
+
+  async #find(theme: Theme, name: string): Promise<TemplateComponent | undefined> {
+    for (const owner of themeChain(theme)) {
+      if (!Object.hasOwn(owner.templates, name)) continue;
+      const component = await this.#load(owner, name);
+      if (component) return component;
+    }
+    return undefined;
   }
 
   #load(theme: Theme, name: string): Promise<TemplateComponent | undefined> {
@@ -547,6 +639,24 @@ export class ThemeService {
     }
     return pending;
   }
+}
+
+/** The theme used when the chosen one is refused. */
+export const DEFAULT_THEME = 'aurora';
+
+/**
+ * Activate `requested`. When discovery refused it (a broken `theme.json`, a missing parent or a
+ * loop), the default theme is activated instead. Returns the name of the theme now active, or
+ * `undefined` when none could be activated.
+ */
+export function activateTheme(
+  service: ThemeService,
+  requested: string,
+  errors: ThemeLoadError[],
+): string | undefined {
+  if (service.activate(requested)) return requested;
+  const refused = errors.some((error) => error.dir === requested);
+  return refused && service.activate(DEFAULT_THEME) ? DEFAULT_THEME : undefined;
 }
 
 export function createThemeService(options: ThemeServiceOptions): ThemeService {

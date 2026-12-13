@@ -256,6 +256,7 @@ Timeline assumes 1–2 developers part-time; adjust as the team grows.
 ### Phase 3: Themes & front end (weeks 12–14)
 
 - [x] Theme loader + template hierarchy
+- [x] Child themes — `parent` in `theme.json` with template, asset and settings fallback, and `theme create --child` (N95)
 - [x] Default theme **Aurora** (blog + business layouts, responsive, accessible)
 - [x] Category, tag, custom taxonomy and author archives — routes, template hierarchy, meta, sitemap and Aurora links done (N81); store-level paging and the admin switch are in N101
 - [x] Menus & widgets/sidebar areas — menu service, API, theme menu locations and Aurora menus done (N24); admin Menus screen done (N51); widget service, API, plugin `registerWidget()` and Aurora sidebar done (N52); admin Widgets screen done (N53)

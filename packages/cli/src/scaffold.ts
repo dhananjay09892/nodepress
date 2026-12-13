@@ -127,19 +127,28 @@ export async function scaffoldPlugin(options: ScaffoldOptions): Promise<Scaffold
 
 /**
  * Create a theme: `theme.json`, TSX templates compiled by `npm run build` into `templates/`, and
- * a stylesheet. It mirrors the bundled Starter theme.
+ * a stylesheet. It mirrors the bundled Starter theme. With `parent` it creates a child theme
+ * instead: it has one template override and inherits everything else.
  */
-export async function scaffoldTheme(options: ScaffoldOptions): Promise<ScaffoldResult> {
+export async function scaffoldTheme(
+  options: ScaffoldOptions & { parent?: string | undefined },
+): Promise<ScaffoldResult> {
   checkName(options.name, 'theme');
+  const { parent } = options;
+  if (parent !== undefined) {
+    checkName(parent, 'theme');
+    if (parent === options.name) throw new UsageError('A theme cannot be its own parent.');
+  }
   const title = options.title ?? titleFromName(options.name);
   const description = options.description ?? `The ${title} theme for NodePress.`;
   const cls = `np-${options.name}`;
-  return writeFiles(options, {
+  const files: Record<string, string> = {
     'theme.json': json({
       name: options.name,
       version: '0.1.0',
       title,
       description,
+      ...(parent !== undefined ? { parent } : {}),
       supports: [],
       settings: {},
       templates: 'templates',
@@ -244,5 +253,66 @@ export async function scaffoldTheme(options: ScaffoldOptions): Promise<ScaffoldR
       `Put this folder in the site's \`themes\` folder and set \`THEME=${options.name}\`.`,
       '',
     ].join('\n'),
-  });
+  };
+  return writeFiles(
+    options,
+    parent === undefined ? files : childThemeFiles(files, { ...options, parent, title }),
+  );
+}
+
+/**
+ * The files of a child theme. It keeps the build setup, but no `index` template or stylesheet of
+ * its own, because those would replace the parent's.
+ */
+function childThemeFiles(
+  files: Record<string, string>,
+  theme: { name: string; parent: string; title: string },
+): Record<string, string> {
+  return {
+    'theme.json': files['theme.json']!,
+    'package.json': files['package.json']!,
+    'tsconfig.json': files['tsconfig.json']!,
+    'src/404.tsx': [
+      "import type { TemplateProps } from '@nodepress/core';",
+      '',
+      `/** Replaces the "not found" page of ${theme.parent}. Delete this file to use the parent's. */`,
+      'export default function NotFound(page: TemplateProps) {',
+      '  return (',
+      '    <html lang="en">',
+      '      <head>',
+      '        <meta charset="utf-8" />',
+      '        <meta name="viewport" content="width=device-width, initial-scale=1" />',
+      '        <title>{`Not found | ${page.siteName}`}</title>',
+      "        {/* Served from this theme's assets folder, else from the parent's. */}",
+      '        <link rel="stylesheet" href={`${page.theme.assetsUrl}/style.css`} />',
+      '      </head>',
+      '      <body>',
+      '        <main>',
+      '          <h1>Page not found</h1>',
+      '          <a href="/">{page.siteName}</a>',
+      '        </main>',
+      '      </body>',
+      '    </html>',
+      '  );',
+      '}',
+      '',
+    ].join('\n'),
+    'README.md': [
+      `# ${theme.title}`,
+      '',
+      `A child theme of \`${theme.parent}\`. Templates and assets it does not have come from the parent.`,
+      'To override one, add a file with the same name under `src/` or `assets/`.',
+      "An `assets/style.css` replaces the parent's stylesheet, so copy it first and then edit.",
+      '',
+      'Install dependencies, then build the templates:',
+      '',
+      '```bash',
+      'npm install',
+      'npm run build',
+      '```',
+      '',
+      `Put this folder next to \`${theme.parent}\` in the site's \`themes\` folder and set \`THEME=${theme.name}\`.`,
+      '',
+    ].join('\n'),
+  };
 }

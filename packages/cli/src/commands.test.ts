@@ -166,6 +166,16 @@ describe('plugin create, check and pack', () => {
 });
 
 describe('theme create', () => {
+  it('creates a child theme with --child', async () => {
+    const h = harness();
+    expect(await h.run('theme', 'create', 'my-child', '--child', 'aurora')).toBe(0);
+    const manifest = JSON.parse(
+      await readFile(join(cwd, 'themes', 'my-child', 'theme.json'), 'utf8'),
+    ) as { parent?: string };
+    expect(manifest.parent).toBe('aurora');
+    expect(await harness().run('theme', 'create', 'other', '--child')).toBe(2);
+  });
+
   it('creates a theme in ./themes', async () => {
     const h = harness();
     expect(await h.run('theme', 'create', 'my-theme', '--title', 'Mine')).toBe(0);

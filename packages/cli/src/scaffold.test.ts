@@ -75,6 +75,29 @@ describe('scaffoldPlugin', () => {
   });
 });
 
+describe('scaffoldTheme with a parent', () => {
+  it('writes a child theme that overrides one template and inherits the stylesheet', async () => {
+    const result = await scaffoldTheme({ name: 'my-child', dir, parent: 'aurora' });
+    expect(result.files).toEqual([
+      'theme.json',
+      'package.json',
+      'tsconfig.json',
+      'src/404.tsx',
+      'README.md',
+    ]);
+    const manifest = JSON.parse(await readFile(join(result.root, 'theme.json'), 'utf8')) as object;
+    expect(manifest).toMatchObject({ name: 'my-child', parent: 'aurora', settings: {} });
+    const readme = await readFile(join(result.root, 'README.md'), 'utf8');
+    expect(readme).toContain('THEME=my-child');
+    expect(readme).toContain('aurora');
+  });
+
+  it('refuses a bad parent name and a theme that is its own parent', async () => {
+    await expect(scaffoldTheme({ name: 'kid', dir, parent: '../x' })).rejects.toThrow(UsageError);
+    await expect(scaffoldTheme({ name: 'kid', dir, parent: 'kid' })).rejects.toThrow(/own parent/);
+  });
+});
+
 describe('scaffoldTheme', () => {
   it('writes a theme that mirrors the starter', async () => {
     const result = await scaffoldTheme({ name: 'my-theme', dir });
