@@ -73,8 +73,10 @@ export interface ContentRecordQuery {
   slug?: string;
   /** Case-insensitive text the title must contain. Treated literally, never as a pattern. */
   search?: string;
-  /** Where `search` looks (default title only). `body` matches the stored block JSON as text. */
+  /** Where `search` looks (default title only). `body` matches the plain text of the item. */
   searchIn?: Array<'title' | 'excerpt' | 'body'>;
+  /** With `search`: title matches come first, then `orderBy` applies. */
+  rankTitleFirst?: boolean;
   /** Match any of these types, in addition to `type`. */
   types?: string[];
   /** Default `id`. */
@@ -88,7 +90,7 @@ export interface ContentRecordQuery {
 /** The part of a query that decides which items match (no paging or ordering). */
 export type ContentRecordFilter = Omit<
   ContentRecordQuery,
-  'limit' | 'offset' | 'orderBy' | 'direction'
+  'limit' | 'offset' | 'orderBy' | 'direction' | 'rankTitleFirst'
 >;
 
 /** What a revision stores: the editable fields as they were saved. */
@@ -212,6 +214,8 @@ export interface ListContentOptions {
   search?: string;
   /** Where `search` looks (default: title only). */
   searchIn?: Array<'title' | 'excerpt' | 'body'>;
+  /** With `search`: title matches come first, then `orderBy` applies. */
+  rankTitleFirst?: boolean;
   /** Match any of these content types. */
   types?: string[];
   /** Default `id`. */
@@ -360,6 +364,7 @@ export class ContentService {
     }
     return this.#store.list({
       ...this.#filter(options),
+      ...(options.rankTitleFirst && { rankTitleFirst: true }),
       orderBy,
       direction,
       limit,

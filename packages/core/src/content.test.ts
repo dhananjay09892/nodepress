@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ContentNotFoundError,
   ContentValidationError,
@@ -323,6 +323,15 @@ describe('statuses', () => {
     expect(await content.list({ limit: 1 })).toHaveLength(1);
     expect(await content.count({ limit: 1 })).toBe(3);
     expect([a.id, b.id, c.id]).toHaveLength(3);
+  });
+
+  it('list asks the store to rank title matches only when told to', async () => {
+    const { content, store } = setup();
+    const list = vi.spyOn(store, 'list');
+    await content.list({ search: 'a', rankTitleFirst: true });
+    await content.list({ search: 'a' });
+    expect(list.mock.calls[0]?.[0]).toMatchObject({ rankTitleFirst: true });
+    expect(list.mock.calls[1]?.[0]).not.toHaveProperty('rankTitleFirst');
   });
 
   it('list validates sorting', async () => {

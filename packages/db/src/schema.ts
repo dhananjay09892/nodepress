@@ -126,6 +126,8 @@ export const content = sqliteTable(
       .notNull()
       .default(sql`'[]'`),
     excerpt: text('excerpt'),
+    /** Plain text of title, excerpt and blocks, for search. Null until `migrate()` fills it. */
+    searchText: text('search_text'),
     authorId: integer('author_id').references(() => users.id, { onDelete: 'set null' }),
     parentId: integer('parent_id').references((): AnySQLiteColumn => content.id, {
       onDelete: 'set null',

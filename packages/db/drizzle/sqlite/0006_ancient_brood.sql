@@ -1,0 +1,1 @@
+ALTER TABLE `content` ADD `search_text` text;
