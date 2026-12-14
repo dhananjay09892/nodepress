@@ -217,3 +217,33 @@ describe('theme assets', () => {
     }
   });
 });
+
+describe('child theme assets', () => {
+  beforeEach(async () => {
+    await mkdir(join(root, 'kid', 'assets'), { recursive: true });
+    await writeFile(
+      join(root, 'kid', 'theme.json'),
+      JSON.stringify({ name: 'kid', version: '1.0.0', parent: 'demo' }),
+    );
+    await writeFile(join(root, 'demo', 'assets', 'logo.svg'), '<svg>parent</svg>');
+    await writeFile(join(root, 'kid', 'assets', 'style.css'), 'body{color:blue}');
+    await boot();
+    themes.activate('kid');
+  });
+
+  it("serves the child's file first and the parent's when the child has none", async () => {
+    const own = await app.request(`${BASE}/themes/kid/assets/style.css`);
+    expect(await own.text()).toBe('body{color:blue}');
+    const inherited = await app.request(`${BASE}/themes/kid/assets/logo.svg`);
+    expect(inherited.status).toBe(200);
+    expect(await inherited.text()).toBe('<svg>parent</svg>');
+    expect((await app.request(`${BASE}/themes/kid/assets/none.css`)).status).toBe(404);
+  });
+
+  it('does not let an inherited path leave the assets folder', async () => {
+    await symlink(join(root, 'secret.txt'), join(root, 'demo', 'assets', 'leak.txt'));
+    expect((await app.request(`${BASE}/themes/kid/assets/leak.txt`)).status).toBe(404);
+    const up = await app.request(`${BASE}/themes/kid/assets/..%2F..%2F..%2Fsecret.txt`);
+    expect(up.status).toBe(404);
+  });
+});

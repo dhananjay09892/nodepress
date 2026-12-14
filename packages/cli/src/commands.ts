@@ -28,6 +28,7 @@ Commands:
   plugin check [folder]         Validate plugin.json and load the plugin (default: .)
   plugin pack [folder]          Make <name>-<version>.zip to upload in the admin (--out file)
   theme create <name>           Create a theme in ./themes (--dir to change)
+      --child <parent>          Make it a child theme of <parent>
 
 Options:
   --title, --description        Text for a new plugin or theme
@@ -140,6 +141,7 @@ async function themeCommand(args: ParsedArgs, io: CliIo): Promise<number> {
     dir: resolve(io.cwd, textFlag(args, 'dir') ?? 'themes'),
     title: textFlag(args, 'title'),
     description: textFlag(args, 'description'),
+    parent: textFlag(args, 'child'),
     force: args.flags['force'] === true,
   });
   io.out(`Created ${relative(io.cwd, result.root) || '.'} with ${result.files.join(', ')}`);

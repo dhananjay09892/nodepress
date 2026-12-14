@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
-import type { TemplateComponent, TemplateProps, ThemeService } from '@nodepress/core';
+import {
+  themeChain,
+  type TemplateComponent,
+  type TemplateProps,
+  type ThemeService,
+} from '@nodepress/core';
 import type { Handler } from 'hono';
 import { TYPES } from './admin.js';
 
@@ -14,7 +19,8 @@ export function themeAssetsUrl(name: string): string {
 export const THEME_ASSET_CACHE = 'public, max-age=86400';
 
 /**
- * Serves `/themes/:name/assets/*` from the theme's assets folder. Only installed themes are
+ * Serves `/themes/:name/assets/*` from the theme's assets folder, and for a child theme from its
+ * parents' folders when it has no such file. Only installed themes are
  * served, paths cannot leave the folder (including through symlinks), and responses carry
  * `Cache-Control` and an `ETag` (a matching `If-None-Match` gets a 304).
  */
@@ -35,30 +41,34 @@ export function createThemeAssetsHandler(themes: Pick<ThemeService, 'get'>): Han
     }
     if (relative === '' || relative.includes('\0') || relative.includes('\\')) return notFound(c);
 
-    const root = resolve(theme.assetsDir);
-    const target = resolve(root, relative);
-    if (!target.startsWith(root + sep)) return notFound(c);
-    try {
-      // Resolve symlinks so a link inside the folder cannot point outside it.
-      const real = await realpath(target);
-      const realRoot = await realpath(root);
-      if (!real.startsWith(realRoot + sep)) return notFound(c);
-      const info = await stat(real);
-      if (!info.isFile()) return notFound(c);
+    // The child's file wins; a parent's is used when the child has none.
+    for (const { assetsDir } of themeChain(theme)) {
+      const root = resolve(assetsDir);
+      const target = resolve(root, relative);
+      if (!target.startsWith(root + sep)) return notFound(c);
+      try {
+        // Resolve symlinks so a link inside the folder cannot point outside it.
+        const real = await realpath(target);
+        const realRoot = await realpath(root);
+        if (!real.startsWith(realRoot + sep)) return notFound(c);
+        const info = await stat(real);
+        if (!info.isFile()) continue;
 
-      const etag = `"${createHash('sha1').update(`${info.size}:${info.mtimeMs}`).digest('hex').slice(0, 20)}"`;
-      const headers: Record<string, string> = {
-        'cache-control': THEME_ASSET_CACHE,
-        etag,
-        'x-content-type-options': 'nosniff',
-      };
-      if (c.req.header('if-none-match') === etag) return c.body(null, 304, headers);
-      const body = await readFile(real);
-      headers['content-type'] = TYPES[extname(real).toLowerCase()] ?? 'application/octet-stream';
-      return c.body(new Uint8Array(body), 200, headers);
-    } catch {
-      return notFound(c);
+        const etag = `"${createHash('sha1').update(`${info.size}:${info.mtimeMs}`).digest('hex').slice(0, 20)}"`;
+        const headers: Record<string, string> = {
+          'cache-control': THEME_ASSET_CACHE,
+          etag,
+          'x-content-type-options': 'nosniff',
+        };
+        if (c.req.header('if-none-match') === etag) return c.body(null, 304, headers);
+        const body = await readFile(real);
+        headers['content-type'] = TYPES[extname(real).toLowerCase()] ?? 'application/octet-stream';
+        return c.body(new Uint8Array(body), 200, headers);
+      } catch {
+        // Not in this theme; try its parent.
+      }
     }
+    return notFound(c);
   };
 }
 
