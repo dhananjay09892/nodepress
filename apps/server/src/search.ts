@@ -55,6 +55,7 @@ export interface SearchableContent {
     searchIn?: Array<'title' | 'excerpt' | 'body'>;
     orderBy?: 'publishedAt';
     direction?: 'desc';
+    rankTitleFirst?: boolean;
     limit?: number;
     offset?: number;
   }): Promise<Content[]>;
@@ -184,8 +185,8 @@ export interface RunSearchOptions {
 /**
  * Run a front-end search and describe the page to draw. Only published items are searched (the
  * status is fixed here, not part of the filterable query), text is matched in the title, excerpt
- * and body, case-insensitively and literally. An empty query finds nothing and asks the database
- * nothing.
+ * and body, case-insensitively and literally; title matches come first, then newest first. An empty
+ * query finds nothing and asks the database nothing.
  */
 export async function runSearch(options: RunSearchOptions): Promise<SearchPageData> {
   const { content, hooks } = options;
@@ -213,6 +214,7 @@ export async function runSearch(options: RunSearchOptions): Promise<SearchPageDa
         ...where,
         orderBy: 'publishedAt',
         direction: 'desc',
+        rankTitleFirst: true,
         limit: query.perPage,
         offset: (query.page - 1) * query.perPage,
       }),

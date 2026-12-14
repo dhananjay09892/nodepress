@@ -132,6 +132,7 @@ describe('runSearch', () => {
       searchIn: ['title', 'excerpt', 'body'],
       orderBy: 'publishedAt',
       direction: 'desc',
+      rankTitleFirst: true,
       limit: 10,
       offset: 0,
     });

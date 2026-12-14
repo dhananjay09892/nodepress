@@ -4,6 +4,7 @@ import { drizzle as drizzleLibsql, type LibSQLDatabase } from 'drizzle-orm/libsq
 import { migrate as migrateLibsql } from 'drizzle-orm/libsql/migrator';
 import { drizzle as drizzlePostgres, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { migrate as migratePostgres } from 'drizzle-orm/postgres-js/migrator';
+import { backfillSearchText } from './content-store.js';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
@@ -122,6 +123,7 @@ function createSqliteDatabase(url: string, options: DatabaseOptions): SqliteData
     db,
     async migrate() {
       await migrateLibsql(db, { migrationsFolder: assertMigrations('sqlite') });
+      await backfillSearchText(this);
     },
     async ping() {
       try {
@@ -150,6 +152,7 @@ function createPostgresDatabase(url: string, options: DatabaseOptions): Postgres
     db,
     async migrate() {
       await migratePostgres(db, { migrationsFolder: assertMigrations('postgres') });
+      await backfillSearchText(this);
     },
     async ping() {
       try {

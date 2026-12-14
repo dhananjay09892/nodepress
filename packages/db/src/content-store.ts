@@ -1,7 +1,21 @@
-import { and, asc, count, desc, eq, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type { DatabaseHandle } from './index.js';
 import * as pgSchema from './schema.pg.js';
 import * as sqliteSchema from './schema.js';
+import { buildSearchText } from './search-text.js';
 
 /** A block of editor content, the same shape on both dialects. */
 export interface ContentBlockRow {
@@ -56,7 +70,7 @@ export interface ContentRowFilter {
   search?: string;
   /**
    * Where `search` looks. Default `['title']`. `excerpt` matches the excerpt column; `body` matches
-   * the stored block JSON as text, so block types and attribute names can match too.
+   * the plain text of the title, excerpt and blocks (never block types or attributes).
    */
   searchIn?: Array<'title' | 'excerpt' | 'body'>;
 }
@@ -66,6 +80,8 @@ export interface ContentRowQuery extends ContentRowFilter {
   orderBy?: 'id' | 'title' | 'createdAt' | 'updatedAt' | 'publishedAt';
   /** Default `desc`. */
   direction?: 'asc' | 'desc';
+  /** With `search`: items whose title matches come first, then `orderBy` applies. */
+  rankTitleFirst?: boolean;
   limit: number;
   offset: number;
 }
@@ -129,6 +145,10 @@ function build(
   const content = contentAny as typeof sqliteSchema.content;
   const revisions = revisionsAny as typeof sqliteSchema.revisions;
 
+  // Every column but the search text, which is internal to the store.
+  const { searchText, ...columns } = getTableColumns(content);
+  const patternFor = (search: string) => `%${search.replace(/[\\%_]/g, '\\$&').toLowerCase()}%`;
+
   const where = (filter: ContentRowFilter): SQL | undefined => {
     const conditions: SQL[] = [];
     if (filter.type !== undefined) conditions.push(eq(content.type, filter.type));
@@ -142,7 +162,7 @@ function build(
     if (filter.authorId !== undefined) conditions.push(eq(content.authorId, filter.authorId));
     if (filter.slug !== undefined) conditions.push(eq(content.slug, filter.slug));
     if (filter.search !== undefined && filter.search !== '') {
-      const pattern = `%${filter.search.replace(/[\\%_]/g, '\\$&').toLowerCase()}%`;
+      const pattern = patternFor(filter.search);
       const fields = filter.searchIn && filter.searchIn.length > 0 ? filter.searchIn : ['title'];
       const matches: SQL[] = [];
       if (fields.includes('title')) {
@@ -152,7 +172,8 @@ function build(
         matches.push(sql`lower(${content.excerpt}) like ${pattern} escape '\\'`);
       }
       if (fields.includes('body')) {
-        matches.push(sql`lower(cast(${content.body} as text)) like ${pattern} escape '\\'`);
+        // Already lower-cased when it was written.
+        matches.push(sql`${searchText} like ${pattern} escape '\\'`);
       }
       const any = or(...matches);
       if (any) conditions.push(any);
@@ -164,18 +185,18 @@ function build(
     async insert(row) {
       const [created] = await db
         .insert(content)
-        .values(row as typeof content.$inferInsert)
-        .returning();
+        .values({ ...(row as typeof content.$inferInsert), searchText: buildSearchText(row) })
+        .returning(columns);
       if (!created) throw new Error('Insert into content returned no row');
       return created;
     },
     async findById(id) {
-      const [row] = await db.select().from(content).where(eq(content.id, id)).limit(1);
+      const [row] = await db.select(columns).from(content).where(eq(content.id, id)).limit(1);
       return row;
     },
     async findBySlug(type, slug) {
       const [row] = await db
-        .select()
+        .select(columns)
         .from(content)
         .where(and(eq(content.type, type), eq(content.slug, slug)))
         .limit(1);
@@ -192,11 +213,24 @@ function build(
       return rows.length > 0;
     },
     async update(id, patch) {
+      const values: Partial<typeof content.$inferInsert> = {
+        ...(patch as Partial<typeof content.$inferInsert>),
+        updatedAt: new Date(),
+      };
+      if (patch.title !== undefined || patch.excerpt !== undefined || patch.body !== undefined) {
+        const [current] = await db.select(columns).from(content).where(eq(content.id, id)).limit(1);
+        if (!current) return undefined;
+        values.searchText = buildSearchText({
+          title: patch.title ?? current.title,
+          excerpt: patch.excerpt !== undefined ? patch.excerpt : current.excerpt,
+          body: patch.body ?? current.body,
+        });
+      }
       const [row] = await db
         .update(content)
-        .set({ ...(patch as Partial<typeof content.$inferInsert>), updatedAt: new Date() })
+        .set(values)
         .where(eq(content.id, id))
-        .returning();
+        .returning(columns);
       return row;
     },
     async delete(id) {
@@ -208,13 +242,20 @@ function build(
     async list(query) {
       const direction = query.direction === 'asc' ? asc : desc;
       const column = content[query.orderBy ?? 'id'];
+      const order: SQL[] = [direction(column), direction(content.id)];
+      if (query.rankTitleFirst && query.search) {
+        // The search text starts with the lower-cased title.
+        order.unshift(
+          sql`case when substr(${searchText}, 1, length(${content.title})) like ${patternFor(query.search)} escape '\\' then 0 else 1 end`,
+        );
+      }
       return (
         db
-          .select()
+          .select(columns)
           .from(content)
           .where(where(query))
           // The id breaks ties so paging is stable when many rows share a value.
-          .orderBy(direction(column), direction(content.id))
+          .orderBy(...order)
           .limit(query.limit)
           .offset(query.offset)
       );
@@ -249,4 +290,38 @@ function build(
       return row;
     },
   };
+}
+
+const BACKFILL_BATCH = 200;
+
+/**
+ * The data half of the `search_text` migration: fills it for rows that have none. Safe to run on
+ * every start (it does nothing once all rows are filled). `updatedAt` is left as it was.
+ */
+export async function backfillSearchText(handle: DatabaseHandle): Promise<void> {
+  const db = handle.db as Extract<DatabaseHandle, { dialect: 'sqlite' }>['db'];
+  const content = (
+    handle.dialect === 'postgres' ? pgSchema.content : sqliteSchema.content
+  ) as typeof sqliteSchema.content;
+  for (;;) {
+    const rows = await db
+      .select({
+        id: content.id,
+        title: content.title,
+        excerpt: content.excerpt,
+        body: content.body,
+        updatedAt: content.updatedAt,
+      })
+      .from(content)
+      .where(isNull(content.searchText))
+      .limit(BACKFILL_BATCH);
+    if (rows.length === 0) return;
+    for (const row of rows) {
+      await db
+        .update(content)
+        .set({ searchText: buildSearchText(row), updatedAt: row.updatedAt })
+        // Not if a save has filled it in the meantime.
+        .where(and(eq(content.id, row.id), isNull(content.searchText)));
+    }
+  }
 }

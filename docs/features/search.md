@@ -4,9 +4,9 @@ Visitors search the published posts and pages of the site at `GET /search?q=…&
 
 ## Behaviour
 
-- Matches the title, the excerpt and the text of the body, case-insensitively. The query is a plain substring (`LIKE` through Drizzle with bound parameters), so `%`, `_` and `\` in the query are matched literally.
+- Matches the title, the excerpt and the plain text of the body (never block type names or attributes), case-insensitively, also for non-ASCII letters. The query is a plain substring (`LIKE` through Drizzle with bound parameters), so `%`, `_` and `\` in the query are matched literally.
 - Only `published` items of the searched types (default `post` and `page`; the `search.types` option changes it) are found. Drafts, scheduled, private and trashed items never are, even if a plugin adds them to the results.
-- Newest first, 10 per page (`search.perPage`, at most 50), with `prevUrl` and `nextUrl` for the theme. A bad `page` value is read as 1; the highest page is 1000.
+- Title matches first, then the rest; newest first within each. 10 per page (`search.perPage`, at most 50), with `prevUrl` and `nextUrl` for the theme. A bad `page` value is read as 1; the highest page is 1000.
 - The query is trimmed, whitespace is collapsed, control characters are removed and the text is cut to 100 characters. An empty query shows the form and asks the database nothing.
 - Rate limit: 30 searches per client per minute (`search.limiter` replaces the limiter). Over the limit the answer is `429` with `Retry-After`. Behind a reverse proxy set `TRUST_PROXY=true` so clients are told apart by `X-Forwarded-For`.
 - Search pages are never stored in the page cache, are sent with `Cache-Control: no-store` and `X-Robots-Tag: noindex, follow`, and their `meta` has `robots: "noindex, follow"` (kept even if a `meta:tags` plugin removes it), no canonical address and no `og:url`.
@@ -27,6 +27,7 @@ Both are typed through `FilterMap` declaration merging; a failing listener is is
 
 ## Limits and not built yet
 
-- The body is searched as the stored block JSON cast to text, so block type names and attribute keys can match too, and quotes are matched in escaped form. N100 adds a plain-text `search_text` column and ranking.
-- No stemming, no phrase or boolean operators, no highlighting.
+- The text is kept in `content.search_text`, written on every save; rows saved before it existed are filled when the database is migrated at start-up.
+- From block attributes only image captions, quote citations and button labels are indexed (not image alt text or the attributes of plugin blocks).
+- Ranking only tells title matches apart from other matches; no stemming, no phrase or boolean operators, no highlighting.
 - The rate limiter is per process (it is in memory).
