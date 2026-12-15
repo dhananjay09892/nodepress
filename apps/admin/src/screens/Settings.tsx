@@ -229,6 +229,13 @@ function SectionForm({
           checked={draft.api_public_read}
           onChange={(value) => set('api_public_read', value)}
         />
+        <Check
+          id="set-author-archives"
+          label="Show author archive pages"
+          hint="Visitors can browse a page of posts for each author at /author/name. Only the display name is shown."
+          checked={draft.author_archives}
+          onChange={(value) => set('author_archives', value)}
+        />
       </>
     );
   }

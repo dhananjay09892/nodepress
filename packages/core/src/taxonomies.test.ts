@@ -19,8 +19,14 @@ function memoryStore(contents: Record<number, string> = { 1: 'post', 2: 'post', 
   const key = (c: number, t: number) => `${c}:${t}`;
   const sorted = (list: TermRecord[]) =>
     list.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
-  const store: TaxonomyStore & { terms: Map<number, TermRecord>; failInsertOnce: boolean } = {
+  const unpublished = new Set<number>();
+  const store: TaxonomyStore & {
+    terms: Map<number, TermRecord>;
+    failInsertOnce: boolean;
+    unpublished: Set<number>;
+  } = {
     terms,
+    unpublished,
     failInsertOnce: false,
     async insertTerm(row) {
       if (store.failInsertOnce) {
@@ -85,6 +91,23 @@ function memoryStore(contents: Record<number, string> = { 1: 'post', 2: 'post', 
         if (ids.includes(t)) found.add(c);
       }
       return [...found].sort((a, b) => b - a).slice(offset, offset + limit);
+    },
+    async listPublishedForTerms(ids, limit, offset) {
+      const found = new Set<number>();
+      for (const k of relations) {
+        const [c, t] = k.split(':').map(Number) as [number, number];
+        if (ids.includes(t) && !unpublished.has(c)) found.add(c);
+      }
+      const all = [...found].sort((a, b) => b - a);
+      return { ids: all.slice(offset, offset + limit), total: all.length };
+    },
+    async termIdsWithPublished(ids) {
+      const found = new Set<number>();
+      for (const k of relations) {
+        const [c, t] = k.split(':').map(Number) as [number, number];
+        if (ids.includes(t) && !unpublished.has(c)) found.add(t);
+      }
+      return found;
     },
     async countContentByTerm(ids) {
       const counts = new Map<number, number>();
@@ -439,5 +462,46 @@ describe('assigning terms to content', () => {
         [food.id, 2],
       ]),
     );
+  });
+});
+
+describe('published content of a term', () => {
+  it('pages in the store, counts descendants and skips unpublished items', async () => {
+    const { service, store } = setup({ 1: 'post', 2: 'post', 3: 'post', 4: 'post' });
+    const parent = await service.createTerm({ taxonomy: 'category', name: 'Travel' });
+    const child = await service.createTerm({
+      taxonomy: 'category',
+      name: 'Italy',
+      parentId: parent.id,
+    });
+    await service.setContentTerms(1, 'category', [parent.id]);
+    await service.setContentTerms(2, 'category', [child.id]);
+    await service.setContentTerms(3, 'category', [child.id]);
+    await service.setContentTerms(4, 'category', [parent.id]);
+    store.unpublished.add(4);
+    const first = await service.listPublishedContent(parent.id, { limit: 2, offset: 0 });
+    expect(first).toEqual({ ids: [3, 2], total: 3 });
+    const second = await service.listPublishedContent(parent.id, { limit: 2, offset: 2 });
+    expect(second).toEqual({ ids: [1], total: 3 });
+    const own = await service.listPublishedContent(parent.id, { includeDescendants: false });
+    expect(own.ids).toEqual([1]);
+    await expect(service.listPublishedContent(parent.id, { limit: 0 })).rejects.toThrow();
+    expect(await service.listPublishedContent(9999)).toEqual({ ids: [], total: 0 });
+  });
+
+  it('lists the terms that have published content, parents included', async () => {
+    const { service, store } = setup({ 1: 'post', 2: 'post' });
+    const parent = await service.createTerm({ taxonomy: 'category', name: 'Travel' });
+    const child = await service.createTerm({
+      taxonomy: 'category',
+      name: 'Italy',
+      parentId: parent.id,
+    });
+    const empty = await service.createTerm({ taxonomy: 'category', name: 'Food' });
+    await service.setContentTerms(1, 'category', [child.id]);
+    await service.setContentTerms(2, 'category', [empty.id]);
+    store.unpublished.add(2);
+    const found = await service.termsWithPublishedContent('category');
+    expect([...found].sort()).toEqual([parent.id, child.id].sort());
   });
 });

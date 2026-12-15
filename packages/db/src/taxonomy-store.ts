@@ -1,4 +1,4 @@
-import { and, asc, count, desc as sqlDesc, eq, inArray, ne, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc as sqlDesc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import type { DatabaseHandle } from './index.js';
 import * as pgSchema from './schema.pg.js';
 import * as sqliteSchema from './schema.js';
@@ -52,6 +52,17 @@ export interface TaxonomyTableStore {
   listContentIdsForTerms(termIds: number[], limit: number, offset: number): Promise<number[]>;
   /** How many items have each term (terms with none are absent from the map). */
   countContentByTerm(termIds: number[]): Promise<Map<number, number>>;
+  /**
+   * Published items that have any of these terms, newest first (published date, else created
+   * date, then id), cut to one page in SQL, with how many there are in all.
+   */
+  listPublishedForTerms(
+    termIds: number[],
+    limit: number,
+    offset: number,
+  ): Promise<{ ids: number[]; total: number }>;
+  /** Which of these terms are assigned directly to at least one published item. */
+  termIdsWithPublished(termIds: number[]): Promise<Set<number>>;
 }
 
 /** Taxonomy store for whichever dialect the handle uses. All queries are parameterized (Drizzle). */
@@ -175,6 +186,37 @@ function build(
         .limit(limit)
         .offset(offset);
       return rows.map((r) => r.contentId);
+    },
+    async listPublishedForTerms(termIds, limit, offset) {
+      if (termIds.length === 0) return { ids: [], total: 0 };
+      const tagged = db
+        .select({ id: relations.contentId })
+        .from(relations)
+        .where(inArray(relations.termId, termIds));
+      const where = and(eq(content.status, 'published'), inArray(content.id, tagged));
+      const [totalRow] = await db.select({ total: count() }).from(content).where(where);
+      const rows = await db
+        .select({ id: content.id })
+        .from(content)
+        .where(where)
+        .orderBy(
+          sqlDesc(sql`coalesce(${content.publishedAt}, ${content.createdAt})`),
+          sqlDesc(content.id),
+        )
+        .limit(limit)
+        .offset(offset);
+      return { ids: rows.map((r) => r.id), total: Number(totalRow?.total ?? 0) };
+    },
+    async termIdsWithPublished(termIds) {
+      const found = new Set<number>();
+      if (termIds.length === 0) return found;
+      const rows = await db
+        .selectDistinct({ termId: relations.termId })
+        .from(relations)
+        .innerJoin(content, eq(content.id, relations.contentId))
+        .where(and(inArray(relations.termId, termIds), eq(content.status, 'published')));
+      for (const row of rows) found.add(row.termId);
+      return found;
     },
     async countContentByTerm(termIds) {
       const counts = new Map<number, number>();

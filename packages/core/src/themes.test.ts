@@ -82,6 +82,22 @@ describe('parseThemeManifest', () => {
 });
 
 describe('templateHierarchy', () => {
+  it('adds taxonomy-{name}-{slug} in front for a term archive', () => {
+    expect(templateHierarchy({ kind: 'taxonomy', taxonomy: 'category', slug: 'news' })).toEqual([
+      'taxonomy-category-news',
+      'taxonomy-category',
+      'taxonomy',
+      'archive',
+      'index',
+    ]);
+    expect(templateHierarchy({ kind: 'taxonomy', taxonomy: 'category', slug: 'a/b' })).toEqual([
+      'taxonomy-category',
+      'taxonomy',
+      'archive',
+      'index',
+    ]);
+  });
+
   it('walks taxonomy-{name} → taxonomy → archive → index for term archives', () => {
     expect(templateHierarchy({ kind: 'taxonomy', taxonomy: 'category' })).toEqual([
       'taxonomy-category',
