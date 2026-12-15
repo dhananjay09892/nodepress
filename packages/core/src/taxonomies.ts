@@ -77,6 +77,14 @@ export interface TaxonomyStore {
   listContentIdsForTerms(termIds: number[], limit: number, offset: number): Promise<number[]>;
   /** How many items have each term (terms with none may be absent from the map). */
   countContentByTerm(termIds: number[]): Promise<Map<number, number>>;
+  /** Published items with any of these terms, newest first, one page cut in SQL, plus the total. */
+  listPublishedForTerms(
+    termIds: number[],
+    limit: number,
+    offset: number,
+  ): Promise<{ ids: number[]; total: number }>;
+  /** Which of these terms are assigned directly to at least one published item. */
+  termIdsWithPublished(termIds: number[]): Promise<Set<number>>;
 }
 
 /** A term with its children, for rendering hierarchical taxonomies. */
@@ -550,6 +558,46 @@ export class TaxonomyService {
     const ids = [term.id];
     if (options.includeDescendants !== false) ids.push(...(await this.#descendantsOf(term)));
     return this.#store.listContentIdsForTerms(ids, limit, offset);
+  }
+
+  /**
+   * One page of the published items of a term (and, by default, its descendants), newest first,
+   * with how many there are in all. The page is cut in the database, so a large term costs the
+   * same as a small one.
+   */
+  async listPublishedContent(
+    termId: number,
+    options: ListTermContentOptions = {},
+  ): Promise<{ ids: number[]; total: number }> {
+    const limit = options.limit ?? DEFAULT_TERM_CONTENT_LIMIT;
+    const offset = options.offset ?? 0;
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_TERM_CONTENT_LIMIT) {
+      throw new TermValidationError(`limit must be an integer from 1 to ${MAX_TERM_CONTENT_LIMIT}`);
+    }
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new TermValidationError('offset must be a non-negative integer');
+    }
+    const term = await this.getTerm(termId);
+    if (!term) return { ids: [], total: 0 };
+    const ids = [term.id];
+    if (options.includeDescendants !== false) ids.push(...(await this.#descendantsOf(term)));
+    return this.#store.listPublishedForTerms(ids, limit, offset);
+  }
+
+  /** Ids of the terms of a taxonomy that have published content, counting descendants' items. */
+  async termsWithPublishedContent(taxonomy: string): Promise<Set<number>> {
+    const terms = await this.#store.listTerms(taxonomy);
+    const direct = await this.#store.termIdsWithPublished(terms.map((t) => t.id));
+    const parentOf = new Map(terms.map((t) => [t.id, t.parentId]));
+    const result = new Set<number>();
+    for (const id of direct) {
+      let cursor: number | null | undefined = id;
+      while (cursor !== null && cursor !== undefined && !result.has(cursor)) {
+        result.add(cursor);
+        cursor = parentOf.get(cursor);
+      }
+    }
+    return result;
   }
 
   // ── Internals ────────────────────────────────────────────────────────

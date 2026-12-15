@@ -330,7 +330,11 @@ export async function discoverThemes(root: string): Promise<ThemeDiscovery> {
 export type TemplateTarget =
   | { kind: 'single'; type: string; slug: string }
   | { kind: 'archive'; type: string }
-  | { kind: 'taxonomy'; taxonomy: string }
+  | {
+      kind: 'taxonomy';
+      taxonomy: string;
+      /** Term slug: adds the `taxonomy-{name}-{slug}` step. */ slug?: string;
+    }
   | { kind: 'author' }
   | { kind: 'front' }
   | { kind: 'search' }
@@ -342,7 +346,7 @@ export type TemplateTarget =
  * - a `page`: `page-{slug}` → `page` → `single` → `index`
  * - other content: `single-{type}` → `single` → `index` (`single-product` → `single` → `index`)
  * - archive of a type: `archive-{type}` → `archive` → `index`
- * - term archive: `taxonomy-{name}` → `taxonomy` → `archive` → `index`
+ * - term archive: `taxonomy-{name}-{slug}` → `taxonomy-{name}` → `taxonomy` → `archive` → `index`
  * - author archive: `author` → `archive` → `index`
  * - front page: `front` → `index`; not found: `404` → `index`; search results: `search` → `index`
  *
@@ -361,7 +365,13 @@ export function templateHierarchy(target: TemplateTarget): string[] {
       names = [`archive-${target.type}`, 'archive', 'index'];
       break;
     case 'taxonomy':
-      names = [`taxonomy-${target.taxonomy}`, 'taxonomy', 'archive', 'index'];
+      names = [
+        ...(target.slug ? [`taxonomy-${target.taxonomy}-${target.slug}`] : []),
+        `taxonomy-${target.taxonomy}`,
+        'taxonomy',
+        'archive',
+        'index',
+      ];
       break;
     case 'author':
       names = ['author', 'archive', 'index'];

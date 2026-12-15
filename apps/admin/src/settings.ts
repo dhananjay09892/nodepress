@@ -11,6 +11,7 @@ export interface SettingsValues {
   discourage_search_engines: boolean;
   permalink_structure: string;
   api_public_read: boolean;
+  author_archives: boolean;
   require_2fa_for_admins: boolean;
 }
 
@@ -19,7 +20,13 @@ export type SettingsSection = 'general' | 'reading' | 'permalinks';
 /** Which settings each screen edits, so saving one screen never sends another's values. */
 export const SECTION_KEYS: Record<SettingsSection, readonly (keyof SettingsValues)[]> = {
   general: ['site_title', 'tagline', 'timezone', 'locale', 'require_2fa_for_admins'],
-  reading: ['front_page_id', 'posts_per_page', 'discourage_search_engines', 'api_public_read'],
+  reading: [
+    'front_page_id',
+    'posts_per_page',
+    'discourage_search_engines',
+    'api_public_read',
+    'author_archives',
+  ],
   permalinks: ['permalink_structure'],
 };
 
@@ -106,6 +113,7 @@ export interface SettingsDraft {
   discourage_search_engines: boolean;
   permalink_structure: string;
   api_public_read: boolean;
+  author_archives: boolean;
   require_2fa_for_admins: boolean;
 }
 

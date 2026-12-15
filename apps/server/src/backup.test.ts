@@ -152,6 +152,7 @@ async function seed(site: Site) {
     tagline: 'Since 1999',
     front_page_id: about.id,
     posts_per_page: 5,
+    author_archives: false,
   });
   return { about, team, post };
 }
@@ -247,6 +248,7 @@ describe('importSite (round trip)', () => {
       site_title: 'Old & Gold',
       tagline: 'Since 1999',
       posts_per_page: 5,
+      author_archives: false,
     });
     expect(settings.front_page_id).toBe(newAbout!.id);
     expect(summary.idMap[String(about.id)]).toBe(newAbout!.id);

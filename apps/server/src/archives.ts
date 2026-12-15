@@ -12,9 +12,6 @@ import {
   type User,
 } from '@nodepress/core';
 
-/** Most items one term archive looks through; older ones are not reachable (keeps a page cheap). */
-export const ARCHIVE_MAX_ITEMS = 1000;
-const ID_BATCH = 100;
 /** Most terms and authors the sitemap lists. */
 export const ARCHIVE_SITEMAP_MAX = 2000;
 const MAX_SLUG_LENGTH = 200;
@@ -30,8 +27,8 @@ export interface ArchivesOptions {
     | 'listTaxonomies'
     | 'getTermBySlug'
     | 'listTerms'
-    | 'termCounts'
-    | 'listContentIds'
+    | 'listPublishedContent'
+    | 'termsWithPublishedContent'
     | 'getContentTerms'
   >;
   permalinks: Pick<PermalinkService, 'pathFor'>;
@@ -142,28 +139,6 @@ export function createArchives(options: ArchivesOptions): Archives {
     );
   }
 
-  /** Published items that have the term (or a descendant), newest first. */
-  async function termItems(termId: number): Promise<Content[]> {
-    const found: Content[] = [];
-    for (let offset = 0; offset < ARCHIVE_MAX_ITEMS; offset += ID_BATCH) {
-      const ids = await options.taxonomies.listContentIds(termId, { limit: ID_BATCH, offset });
-      const batch = await Promise.all(ids.map((id) => options.content.get(id)));
-      for (const item of batch) if (item?.status === 'published') found.push(item);
-      if (ids.length < ID_BATCH) break;
-    }
-    return found.sort(newestFirst);
-  }
-
-  async function termHasPublished(termId: number): Promise<boolean> {
-    for (let offset = 0; offset < ARCHIVE_MAX_ITEMS; offset += ID_BATCH) {
-      const ids = await options.taxonomies.listContentIds(termId, { limit: ID_BATCH, offset });
-      const batch = await Promise.all(ids.map((id) => options.content.get(id)));
-      if (batch.some((item) => item?.status === 'published')) return true;
-      if (ids.length < ID_BATCH) break;
-    }
-    return false;
-  }
-
   function paging(basePath: string, page: number, pages: number) {
     const at = (n: number) => (n <= 1 ? basePath : `${basePath}/page/${n}`);
     return {
@@ -180,14 +155,20 @@ export function createArchives(options: ArchivesOptions): Archives {
     // content resolver decide. `category` and `tag` are always archives.
     if (!term) return taxonomy.builtin ? { kind: 'not_found' } : { kind: 'none' };
     const size = await perPage();
-    const all = await termItems(term.id);
-    const pages = Math.max(1, Math.ceil(all.length / size));
+    // The page is cut in SQL: only the items shown are loaded, however large the term is.
+    const found = await options.taxonomies.listPublishedContent(term.id, {
+      limit: size,
+      offset: (address.page - 1) * size,
+    });
+    const pages = Math.max(1, Math.ceil(found.total / size));
     if (address.page > pages) return { kind: 'not_found' };
     const basePath = termPath(taxonomy.name, term.slug);
-    const slice = all.slice((address.page - 1) * size, address.page * size);
+    const slice = (await Promise.all(found.ids.map((id) => options.content.get(id)))).filter(
+      (item): item is Content => item !== undefined && item !== null && item.status === 'published',
+    );
     return {
       kind: 'archive',
-      target: { kind: 'taxonomy', taxonomy: taxonomy.name },
+      target: { kind: 'taxonomy', taxonomy: taxonomy.name, slug: term.slug },
       basePath,
       data: {
         kind: 'taxonomy',
@@ -196,7 +177,7 @@ export function createArchives(options: ArchivesOptions): Archives {
         title: term.name,
         ...(term.description ? { description: term.description } : {}),
         term: { id: term.id, name: term.name, slug: term.slug },
-        total: all.length,
+        total: found.total,
         page: address.page,
         pages,
         posts: await withUrls(slice),
@@ -276,11 +257,10 @@ export function createArchives(options: ArchivesOptions): Archives {
     async sitemapPaths() {
       const paths: string[] = [];
       for (const taxonomy of options.taxonomies.listTaxonomies()) {
-        const counts = await options.taxonomies.termCounts(taxonomy.name);
+        const withContent = await options.taxonomies.termsWithPublishedContent(taxonomy.name);
         for (const term of await options.taxonomies.listTerms(taxonomy.name)) {
           if (paths.length >= ARCHIVE_SITEMAP_MAX) return paths;
-          if ((counts.get(term.id) ?? 0) === 0) continue;
-          if (await termHasPublished(term.id)) paths.push(termPath(taxonomy.name, term.slug));
+          if (withContent.has(term.id)) paths.push(termPath(taxonomy.name, term.slug));
         }
       }
       if (await authorsOn()) {

@@ -184,7 +184,7 @@ describe('term archives over HTTP', () => {
     expect((await app.request(`${BASE}/genre/unknown`)).status).toBe(404);
   });
 
-  it('walks taxonomy-{name} → taxonomy → archive → index', async () => {
+  it('walks taxonomy-{name}-{slug} → taxonomy-{name} → taxonomy → archive → index', async () => {
     await template('index', `export default () => 'INDEX';`);
     await activate();
     await taxonomies.createTerm({ taxonomy: 'category', name: 'News' });
@@ -203,6 +203,15 @@ describe('term archives over HTTP', () => {
     await template('taxonomy-category', `export default () => 'TAXONOMY-CATEGORY';`);
     themes.register((await discoverThemes(root)).themes);
     expect(await get()).toContain('TAXONOMY-CATEGORY');
+
+    await template('taxonomy-category-news', `export default () => 'TAXONOMY-CATEGORY-NEWS';`);
+    themes.register((await discoverThemes(root)).themes);
+    expect(await get()).toContain('TAXONOMY-CATEGORY-NEWS');
+    // Another term of the same taxonomy still uses the less specific template.
+    await taxonomies.createTerm({ taxonomy: 'category', name: 'Other' });
+    const other = (await (await app.request(`${BASE}/category/other`)).text()).slice(0, 40);
+    expect(other).toContain('TAXONOMY-CATEGORY');
+    expect(other).not.toContain('NEWS');
   });
 
   it('uses a built-in page without a theme, and when the template throws', async () => {

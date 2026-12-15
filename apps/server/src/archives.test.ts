@@ -78,6 +78,9 @@ function world(overrides: Partial<World> = {}): World {
   };
 }
 
+/** Arguments of every paged term query, so tests can see that archives ask for one page only. */
+const calls: Array<{ termId: number; limit?: number; offset?: number }> = [];
+
 function make(w: World): ReturnType<typeof createArchives> {
   const taxonomies = new Map([
     [
@@ -120,14 +123,30 @@ function make(w: World): ReturnType<typeof createArchives> {
       getTermBySlug: async (taxonomy: string, slug: string) =>
         terms.find((t) => t.taxonomy === taxonomy && t.slug === slug),
       listTerms: async (taxonomy: string) => terms.filter((t) => t.taxonomy === taxonomy),
-      termCounts: async (taxonomy: string) =>
-        new Map(
+      listPublishedContent: async (termId: number, o: { limit?: number; offset?: number } = {}) => {
+        calls.push({ termId, ...o });
+        const all = (w.relations[termId] ?? [])
+          .map((id) => w.items.find((i) => i.id === id)!)
+          .filter((i) => i.status === 'published')
+          .sort((a, b) => b.publishedAt!.getTime() - a.publishedAt!.getTime() || b.id - a.id);
+        const offset = o.offset ?? 0;
+        return {
+          ids: all.slice(offset, offset + (o.limit ?? 20)).map((i) => i.id),
+          total: all.length,
+        };
+      },
+      termsWithPublishedContent: async (taxonomy: string) =>
+        new Set(
           terms
-            .filter((t) => t.taxonomy === taxonomy)
-            .map((t) => [t.id, (w.relations[t.id] ?? []).length]),
+            .filter(
+              (t) =>
+                t.taxonomy === taxonomy &&
+                (w.relations[t.id] ?? []).some(
+                  (id) => w.items.find((i) => i.id === id)?.status === 'published',
+                ),
+            )
+            .map((t) => t.id),
         ),
-      listContentIds: async (termId: number, o: { limit?: number; offset?: number } = {}) =>
-        (w.relations[termId] ?? []).slice(o.offset ?? 0, (o.offset ?? 0) + (o.limit ?? 20)),
       getContentTerms: async (contentId: number) =>
         terms.filter((t) => (w.relations[t.id] ?? []).includes(contentId)),
     } as unknown as ArchivesOptions['taxonomies'],
@@ -176,7 +195,7 @@ describe('term archives', () => {
     const result = await make(world({ perPage: 10 })).resolve('/category/news');
     expect(result.kind).toBe('archive');
     if (result.kind !== 'archive') return;
-    expect(result.target).toEqual({ kind: 'taxonomy', taxonomy: 'category' });
+    expect(result.target).toEqual({ kind: 'taxonomy', taxonomy: 'category', slug: 'news' });
     expect(result.data.title).toBe('News');
     expect(result.data.description).toBe('All the news');
     expect(result.data.total).toBe(5);
@@ -224,15 +243,45 @@ describe('term archives', () => {
   it('serves tags and custom taxonomies, and lets unknown custom terms fall through', async () => {
     const archives = make(world());
     const tag = await archives.resolve('/tag/fun');
-    expect(tag.kind === 'archive' && tag.target).toEqual({ kind: 'taxonomy', taxonomy: 'tag' });
+    expect(tag.kind === 'archive' && tag.target).toEqual({
+      kind: 'taxonomy',
+      taxonomy: 'tag',
+      slug: 'fun',
+    });
     const genre = await archives.resolve('/genre/jazz');
     expect(genre.kind === 'archive' && genre.target).toEqual({
       kind: 'taxonomy',
       taxonomy: 'genre',
+      slug: 'jazz',
     });
     expect(await archives.resolve('/genre/unknown')).toEqual({ kind: 'none' });
     expect(await archives.resolve('/blog/hello')).toEqual({ kind: 'none' });
     expect(await archives.resolve('/')).toEqual({ kind: 'none' });
+  });
+});
+
+describe('large terms', () => {
+  it('asks the store for one page, never for the whole term', async () => {
+    const many = Array.from({ length: 300 }, (_, i) => item(i + 100));
+    const w = world({
+      items: many,
+      relations: { 1: many.map((i) => i.id), 2: [], 3: [], 4: [] },
+      perPage: 10,
+    });
+    calls.length = 0;
+    const result = await make(w).resolve('/category/news/page/4');
+    if (result.kind !== 'archive') throw new Error('expected an archive');
+    expect(calls).toEqual([{ termId: 1, limit: 10, offset: 30 }]);
+    expect(result.data.total).toBe(300);
+    expect(result.data.pages).toBe(30);
+    expect(result.data.posts).toHaveLength(10);
+    expect(result.data.posts[0]!.content.id).toBe(399 - 30);
+  });
+
+  it('keeps unpublished items out of the total and the sitemap', async () => {
+    const sitemap = await make(world()).sitemapPaths();
+    expect(sitemap).toContain('/category/news');
+    expect(sitemap).not.toContain('/category/empty');
   });
 });
 

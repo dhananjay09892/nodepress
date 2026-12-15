@@ -116,6 +116,34 @@ async function exercise(h: DatabaseHandle): Promise<void> {
   expect(counts.get(tag.id)).toBe(1);
   expect((await store.countContentByTerm([])).size).toBe(0);
 
+  // Published items only, newest first by published date (created date when unset), one page in SQL.
+  const day = (n: number) => new Date(Date.UTC(2026, 0, n));
+  const published = (title: string, slug: string, publishedAt: Date | null, status = 'published') =>
+    contentStore.insert({ ...content, type: 'post', title, slug, status, publishedAt } as never);
+  const old = await published('Old', 'old', day(1));
+  const recent = await published('Recent', 'recent', day(20));
+  const middle = await published('Middle', 'middle', day(10));
+  const draft = await published('Draft', 'draft', null, 'draft');
+  const scheduled = await published('Later', 'later', day(25), 'scheduled');
+  for (const item of [old, recent, middle, draft, scheduled]) {
+    await store.addRelations(item.id, [local.id]);
+  }
+  await store.addRelations(old.id, [news.id]);
+  const firstPage = await store.listPublishedForTerms([news.id, local.id], 2, 0);
+  expect(firstPage).toEqual({ ids: [recent.id, middle.id], total: 3 });
+  const secondPage = await store.listPublishedForTerms([news.id, local.id], 2, 2);
+  expect(secondPage).toEqual({ ids: [old.id], total: 3 });
+  expect(await store.listPublishedForTerms([], 10, 0)).toEqual({ ids: [], total: 0 });
+  expect(await store.listPublishedForTerms([tag.id], 10, 0)).toEqual({ ids: [], total: 0 });
+  expect([...(await store.termIdsWithPublished([news.id, local.id, tag.id]))].sort()).toEqual(
+    [news.id, local.id].sort(),
+  );
+  expect((await store.termIdsWithPublished([])).size).toBe(0);
+  for (const item of [old, recent, middle, draft, scheduled]) {
+    await store.removeRelations(item.id, [local.id, news.id]);
+  }
+  await store.addRelations(post1.id, [news.id]);
+
   await store.removeRelations(post1.id, [local.id, 9999]);
   await store.removeRelations(post1.id, []);
   expect((await store.listTermsForContent(post1.id, 'category')).map((t) => t.id)).toEqual([

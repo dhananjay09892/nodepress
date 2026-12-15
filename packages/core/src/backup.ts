@@ -353,6 +353,7 @@ const SETTINGS_TO_RESTORE = [
   'discourage_search_engines',
   'permalink_structure',
   'api_public_read',
+  'author_archives',
 ] as const;
 
 /**

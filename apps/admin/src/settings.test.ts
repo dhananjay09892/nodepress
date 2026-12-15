@@ -24,6 +24,7 @@ const saved: SettingsValues = {
   discourage_search_engines: false,
   permalink_structure: '/blog/:slug',
   api_public_read: false,
+  author_archives: true,
   require_2fa_for_admins: false,
 };
 
@@ -90,6 +91,12 @@ describe('diffSettings', () => {
     expect(diffSettings('permalinks', saved, draft)).toEqual({
       permalink_structure: '/:year/:slug',
     });
+  });
+
+  it('sends the author archives switch from the reading screen only', () => {
+    const draft = { ...toDraft(saved), author_archives: false };
+    expect(diffSettings('reading', saved, draft)).toEqual({ author_archives: false });
+    expect(diffSettings('general', saved, draft)).toEqual({});
   });
 });
 
