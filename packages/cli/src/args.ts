@@ -6,7 +6,7 @@ export interface ParsedArgs {
 }
 
 /** Flags that never take a value, so `--force my-plugin` keeps `my-plugin` as an argument. */
-const BOOLEAN_FLAGS = new Set(['help', 'force', 'version']);
+const BOOLEAN_FLAGS = new Set(['help', 'force', 'version', 'static']);
 
 /** A small argument parser: no abbreviations, no surprises. `--` ends the flags. */
 export function parseArgs(argv: readonly string[]): ParsedArgs {
