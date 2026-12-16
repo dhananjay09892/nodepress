@@ -155,6 +155,35 @@ jobs:
           node dist/perf-cli.js http://localhost:3000 / /smoke-page /sitemap.xml /feed.xml
 
           echo "Smoke test passed ✅"
+      - name: Static export served by a plain file server
+        env:
+          DATABASE_URL: file:./apps/server/ci.db
+          SITE_NAME: CI Site
+          SITE_URL: http://localhost:4400
+        run: |
+          set -eo pipefail
+          OUT="$RUNNER_TEMP/static-site"
+          node packages/cli/dist/bin.js build --static --out "$OUT" | tee static.log
+          grep -q 'Will not work on a static host' static.log
+          if grep -qE '^(Broken internal links|Failed):' static.log; then exit 1; fi
+          test ! -e "$OUT/admin"
+          test ! -e "$OUT/api"
+          python3 -m http.server 4400 --directory "$OUT" > static-server.log 2>&1 &
+          pid=$!
+          for i in $(seq 1 30); do
+            curl -fs http://localhost:4400/ > /dev/null && break
+            sleep 1
+          done
+          curl -fsS http://localhost:4400/ > static-front.html
+          grep -q "CI Site" static-front.html
+          grep -q 'class="np-aurora"' static-front.html
+          curl -fsSL http://localhost:4400/smoke-page > static-page.html
+          grep -q '<p>Smoke paragraph</p>' static-page.html
+          curl -fsS http://localhost:4400/sitemap.xml | grep 'http://localhost:4400/smoke-page' > /dev/null
+          curl -fsS http://localhost:4400/feed.xml | grep '<rss' > /dev/null
+          curl -fsS -o /dev/null http://localhost:4400/themes/aurora/assets/style.css
+          test -f "$OUT/404.html"
+          kill "$pid"
       - name: Show server log
         if: always()
         run: cat apps/server/server.log || true

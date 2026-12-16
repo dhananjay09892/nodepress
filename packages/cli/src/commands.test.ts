@@ -237,3 +237,63 @@ describe('dev', () => {
     expect(await harness().run('dev', '--port', 'abc')).toBe(2);
   });
 });
+
+describe('build --static', () => {
+  async function fakeRepo(): Promise<string> {
+    const main = join(cwd, 'apps', 'server', 'dist', 'main.js');
+    await mkdir(join(cwd, 'apps', 'server', 'dist'), { recursive: true });
+    await writeFile(main, '');
+    return main;
+  }
+
+  it('runs the built server once, in export mode, with the folder and the site address', async () => {
+    const main = await fakeRepo();
+    const h = harness({ SITE_URL: 'https://env.test' });
+    expect(await h.run('build', '--static', '--out', 'dist')).toBe(0);
+    expect(
+      await h.run(
+        'build',
+        '--static',
+        '--out=other',
+        '--site-url',
+        'https://flag.test',
+        '--database-url',
+        'file:./x.db',
+      ),
+    ).toBe(0);
+    expect(h.started).toEqual([
+      {
+        main,
+        watch: false,
+        env: { NODEPRESS_STATIC_OUT: join(cwd, 'dist'), SITE_URL: 'https://env.test' },
+      },
+      {
+        main,
+        watch: false,
+        env: {
+          NODEPRESS_STATIC_OUT: join(cwd, 'other'),
+          SITE_URL: 'https://flag.test',
+          DATABASE_URL: 'file:./x.db',
+        },
+      },
+    ]);
+  });
+
+  it('needs --static, --out and an http(s) site address', async () => {
+    await fakeRepo();
+    const env = { SITE_URL: 'https://a.test' };
+    expect(await harness(env).run('build', '--out', 'dist')).toBe(2);
+    expect(await harness(env).run('build', '--static')).toBe(2);
+    const noUrl = harness();
+    expect(await noUrl.run('build', '--static', '--out', 'dist')).toBe(2);
+    expect(noUrl.err.join('\n')).toContain('SITE_URL');
+    expect(await harness({ SITE_URL: 'a.test' }).run('build', '--static', '--out', 'd')).toBe(2);
+    expect(noUrl.started).toEqual([]);
+  });
+
+  it('explains what to do when the server is not built', async () => {
+    const h = harness({ SITE_URL: 'https://a.test' });
+    expect(await h.run('build', '--static', '--out', 'dist')).toBe(1);
+    expect(h.err.join('\n')).toContain('pnpm build');
+  });
+});

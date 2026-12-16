@@ -8,13 +8,20 @@ import { parseArgs, textFlag, UsageError, type ParsedArgs } from './args.js';
 import { scaffoldPlugin, scaffoldTheme } from './scaffold.js';
 import { writeZip, type ZipEntry } from './zip-writer.js';
 
+export interface ServerStart {
+  main: string;
+  env: Record<string, string>;
+  /** Restart when files change (the default). */
+  watch?: boolean;
+}
+
 export interface CliIo {
   out(line: string): void;
   err(line: string): void;
   cwd: string;
   env: Readonly<Record<string, string | undefined>>;
   /** Replaced in tests; the real one starts the server. */
-  startServer?: (options: { main: string; env: Record<string, string> }) => Promise<number>;
+  startServer?: (options: ServerStart) => Promise<number>;
 }
 
 export const HELP = `nodepress: the NodePress command line
@@ -24,6 +31,8 @@ Usage: nodepress <command> [options]
 Commands:
   migrate                       Apply database migrations (DATABASE_URL, or --database-url)
   dev                           Start the server and restart it when files change (--port 3000)
+  build --static --out <dir>    Export the site as static files (--site-url or SITE_URL,
+                                --database-url or DATABASE_URL)
   plugin create <name>          Create a plugin in ./plugins-installed (--dir to change)
   plugin check [folder]         Validate plugin.json and load the plugin (default: .)
   plugin pack [folder]          Make <name>-<version>.zip to upload in the admin (--out file)
@@ -180,12 +189,10 @@ export async function findServerMain(from: string): Promise<string | undefined> 
   }
 }
 
-function startServerProcess(options: {
-  main: string;
-  env: Record<string, string>;
-}): Promise<number> {
+function startServerProcess(options: ServerStart): Promise<number> {
   return new Promise((resolveExit) => {
-    const child = spawn(process.execPath, ['--watch', options.main], {
+    const watch = options.watch === false ? [] : ['--watch'];
+    const child = spawn(process.execPath, [...watch, options.main], {
       stdio: 'inherit',
       env: { ...process.env, ...options.env },
     });
@@ -194,13 +201,49 @@ function startServerProcess(options: {
   });
 }
 
-async function devCommand(args: ParsedArgs, io: CliIo): Promise<number> {
-  const main = await findServerMain(io.cwd);
+async function requireServerMain(from: string): Promise<string> {
+  const main = await findServerMain(from);
   if (!main) {
     throw new Error(
       'Could not find apps/server/dist/main.js. Run "pnpm build" in the NodePress folder first.',
     );
   }
+  return main;
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    return /^https?:$/.test(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/** The server does the work: it starts in process, writes the files and exits. */
+async function buildCommand(args: ParsedArgs, io: CliIo): Promise<number> {
+  if (args.flags['static'] !== true) {
+    throw new UsageError('build needs --static, like "nodepress build --static --out dist"');
+  }
+  const out = textFlag(args, 'out');
+  if (!out) throw new UsageError('build --static needs --out <folder>');
+  const siteUrl = textFlag(args, 'site-url') ?? io.env['SITE_URL'];
+  if (!siteUrl || !isHttpUrl(siteUrl)) {
+    throw new UsageError(
+      'Set SITE_URL (or --site-url) to the address of the finished site, like https://example.com',
+    );
+  }
+  const database = textFlag(args, 'database-url');
+  const env: Record<string, string> = {
+    NODEPRESS_STATIC_OUT: resolve(io.cwd, out),
+    SITE_URL: siteUrl,
+    ...(database ? { DATABASE_URL: database } : {}),
+  };
+  const main = await requireServerMain(io.cwd);
+  return (io.startServer ?? startServerProcess)({ main, env, watch: false });
+}
+
+async function devCommand(args: ParsedArgs, io: CliIo): Promise<number> {
+  const main = await requireServerMain(io.cwd);
   const port = textFlag(args, 'port');
   if (port !== undefined && !/^\d{1,5}$/.test(port))
     throw new UsageError('--port must be a number');
@@ -233,6 +276,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await migrateCommand(args, io);
       case 'dev':
         return await devCommand(args, io);
+      case 'build':
+        return await buildCommand(args, io);
       default:
         throw new UsageError(`Unknown command "${command}"`);
     }

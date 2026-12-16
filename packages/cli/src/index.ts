@@ -1,4 +1,4 @@
-export { runCli, findServerMain, HELP, type CliIo } from './commands.js';
+export { runCli, findServerMain, HELP, type CliIo, type ServerStart } from './commands.js';
 export { parseArgs, textFlag, UsageError, type ParsedArgs } from './args.js';
 export {
   scaffoldPlugin,

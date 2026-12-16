@@ -73,15 +73,26 @@ import {
 import helloPlugin from '@nodepress/plugin-hello';
 import seoPlugin from '@nodepress/plugin-seo';
 import { createApp } from './app.js';
+import { createArchives } from './archives.js';
 import { registerBuiltInDatabasePlugins } from './builtin-plugins.js';
 import { createBodyRenderer } from './body.js';
 import { cleanSiteUrl } from './feeds.js';
 import { createInstaller, type Installer } from './installer.js';
 import { createMailFromEnv } from './mail-setup.js';
 import { buildHealthChecks, recordMailResults } from './health-checks.js';
+import { exportStatic, formatReport } from './static-export.js';
+import { collectStaticPaths } from './static-paths.js';
 import { ThemeSettingsService } from './theme-settings.js';
 
 const port = Number(process.env.PORT ?? 3000);
+
+// `nodepress build --static` sets this: write the site to that folder and exit instead of serving.
+// No port is opened, no background jobs run and no page cache or installer is used.
+const staticOut = process.env.NODEPRESS_STATIC_OUT;
+if (staticOut && !cleanSiteUrl(process.env.SITE_URL)) {
+  console.error('A static export needs SITE_URL, the public address of the finished site.');
+  process.exit(1);
+}
 
 // DATABASE_URL picks the dialect: file:… / libsql://… (SQLite) or postgres://… (PostgreSQL).
 const database = createDatabase({
@@ -219,7 +230,7 @@ if (process.env.WEBHOOK_SIGNING_KEY) {
 }
 // Catch scheduled posts that came due while the site was down, then start the runner.
 await scheduledPublisher.sweep().catch((error) => np.logger.warn(String(error)));
-jobs.start();
+if (!staticOut) jobs.start();
 const jobPurgeTimer = setInterval(
   () => void jobs.purgeDone().catch((error) => np.logger.warn(String(error))),
   60 * 60 * 1000,
@@ -333,7 +344,7 @@ await widgetService.refresh();
 // Saving content or changing an option empties the cache.
 const pageCacheTtl = Number(process.env.PAGE_CACHE_TTL_SECONDS ?? 600) * 1000;
 const pageCache =
-  process.env.PAGE_CACHE === 'off'
+  staticOut || process.env.PAGE_CACHE === 'off'
     ? undefined
     : createPageCache({
         adapter: process.env.PAGE_CACHE_DIR
@@ -359,7 +370,7 @@ let siteName =
 // Its setup code is printed here, so only someone who can read the log (or who set INSTALL_CODE)
 // can create the first administrator.
 let installer: Installer | undefined;
-if ((await users.list()).length === 0) {
+if (!staticOut && (await users.list()).length === 0) {
   const envCode = process.env.INSTALL_CODE;
   if (envCode !== undefined && envCode.length < 8) {
     np.logger.warn('INSTALL_CODE must be at least 8 characters; a random code is used instead.');
@@ -436,7 +447,9 @@ jobs.registerJob({
     await privacy.runRetention(await options.get(RETENTION_OPTION, 0));
   },
 });
-void jobs.enqueue(PRIVACY_RETENTION_JOB).catch((error) => np.logger.warn(String(error)));
+if (!staticOut) {
+  void jobs.enqueue(PRIVACY_RETENTION_JOB).catch((error) => np.logger.warn(String(error)));
+}
 const retentionTimer = setInterval(
   () => void jobs.enqueue(PRIVACY_RETENTION_JOB).catch((error) => np.logger.warn(String(error))),
   24 * 60 * 60 * 1000,
@@ -480,6 +493,17 @@ if (!twoFactor) {
   );
 }
 
+const archiveOptions = {
+  content,
+  taxonomies,
+  users,
+  authorArchives: async () => (await options.get('author_archives', true)) !== false,
+  perPage: async () => {
+    const value = await options.get('posts_per_page', 10);
+    return typeof value === 'number' ? value : 10;
+  },
+};
+
 // Security headers are on by default. CONTENT_SECURITY_POLICY replaces the default policy ("off"
 // sends none, for a reverse proxy that sets its own); HSTS=off never sends Strict-Transport-Security.
 const cspSetting = process.env.CONTENT_SECURITY_POLICY;
@@ -504,16 +528,7 @@ const app = createApp(np, database, {
   permalinks,
   // Category, tag, custom taxonomy and author archives (author ones can be switched off by the
   // `author_archives` setting); also listed in the sitemap.
-  archives: {
-    content,
-    taxonomies,
-    users,
-    authorArchives: async () => (await options.get('author_archives', true)) !== false,
-    perPage: async () => {
-      const value = await options.get('posts_per_page', 10);
-      return typeof value === 'number' ? value : 10;
-    },
-  },
+  archives: archiveOptions,
   search: {
     content,
     trustProxy: process.env.TRUST_PROXY === 'true',
@@ -713,6 +728,33 @@ const app = createApp(np, database, {
     trustProxy: process.env.TRUST_PROXY === 'true',
   },
 });
+
+if (staticOut) {
+  let exitCode = 1;
+  try {
+    const seeds = await collectStaticPaths({
+      content,
+      types: contentTypes.list().map((type) => type.name),
+      permalinks,
+      archives: createArchives({ ...archiveOptions, permalinks }),
+    });
+    const report = await exportStatic({
+      fetch: (request) => app.fetch(request),
+      siteUrl: process.env.SITE_URL!,
+      outDir: staticOut,
+      ...seeds,
+    });
+    for (const line of formatReport(report, staticOut)) console.log(line);
+    exitCode = report.failed.length > 0 ? 1 : 0;
+  } catch (error) {
+    console.error(
+      `Static export failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  await np.shutdown();
+  await database.close();
+  process.exit(exitCode);
+}
 
 const server = serve({ fetch: app.fetch, port }, (info) => {
   np.logger.info(`Listening on http://localhost:${info.port}`);
